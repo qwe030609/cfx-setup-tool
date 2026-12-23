@@ -63,6 +63,8 @@ internal sealed class FakeDialogs : IDialogs
     public string? SaveJsonFile(string suggestedName) => SavePath;
     public string? SaveTextFile(string suggestedName) => SavePath;
     public string? PickFolder(string current) => null;
+    public string? Copied { get; private set; }
+    public void Copy(string text) => Copied = text;
     public bool Confirm(string message) { Confirms.Add(message); return Answer; }
     public void ShowError(string message) => Errors.Add(message);
     public void ShowInfo(string message) => Infos.Add(message);

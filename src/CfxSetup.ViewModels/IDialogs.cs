@@ -13,6 +13,7 @@ namespace CfxSetup.ViewModels
         string? SaveJsonFile(string suggestedName);
         string? SaveTextFile(string suggestedName);
         string? PickFolder(string current);
+        void Copy(string text);
         bool Confirm(string message);
         void ShowError(string message);
         void ShowInfo(string message);

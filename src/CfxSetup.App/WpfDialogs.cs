@@ -44,6 +44,19 @@ namespace CfxSetup.App
             return dialog.ShowDialog() == WinForms.DialogResult.OK ? dialog.SelectedPath : null;
         }
 
+        public void Copy(string text)
+        {
+            try
+            {
+                Clipboard.SetDataObject(text, copy: true);
+            }
+            catch (System.Runtime.InteropServices.ExternalException ex)
+            {
+                // 剪貼簿可能正被其他程式（例如遠端桌面）佔用
+                ShowError(ex.Message);
+            }
+        }
+
         public bool Confirm(string message) =>
             Show(message, MessageBoxButton.OKCancel, MessageBoxImage.Warning) == MessageBoxResult.OK;
 

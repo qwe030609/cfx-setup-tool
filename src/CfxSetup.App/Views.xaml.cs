@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using CfxSetup.ViewModels;
 
 namespace CfxSetup.App
@@ -23,6 +24,17 @@ namespace CfxSetup.App
     public partial class SieLinesView : UserControl
     {
         public SieLinesView() => InitializeComponent();
+
+        // 表格預設只有左鍵會選取；右鍵選單要作用在滑鼠所在的那一列
+        private void SelectRow(object sender, MouseButtonEventArgs e) => ((DataGridRow)sender).IsSelected = true;
+
+        private void EditRow(object sender, MouseButtonEventArgs e)
+        {
+            if (e.ChangedButton != MouseButton.Left)
+                return;
+            ((SieLinesViewModel)DataContext).EditCommand.Execute();
+            e.Handled = true;
+        }
     }
 
     public partial class RunView : UserControl

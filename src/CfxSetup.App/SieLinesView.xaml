@@ -5,6 +5,10 @@
   <UserControl.Resources>
     <BooleanToVisibilityConverter x:Key="Visible" />
     <local:BindingProxy x:Key="Vm" Data="{Binding}" />
+    <Style x:Key="LineRow" TargetType="DataGridRow">
+      <EventSetter Event="PreviewMouseRightButtonDown" Handler="SelectRow" />
+      <EventSetter Event="MouseDoubleClick" Handler="EditRow" />
+    </Style>
   </UserControl.Resources>
   <DockPanel>
     <TextBlock DockPanel.Dock="Top" Style="{StaticResource PageTitle}" Text="{Binding Loc[sie_title]}" />
@@ -13,27 +17,30 @@
       <TextBox Width="160" Padding="6" Margin="0,0,14,0" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" />
       <Button Style="{StaticResource PrimaryButton}" Content="{Binding Loc[sie_import]}" Command="{Binding ImportCommand}" />
       <Button Content="{Binding Loc[sie_export]}" Command="{Binding ExportCommand}" />
+      <TextBlock Text="{Binding Loc[sie_versions]}" VerticalAlignment="Center" Margin="14,0,8,0" />
+      <ComboBox Width="250" Padding="8,6" VerticalAlignment="Center" ItemsSource="{Binding Versions}" SelectedItem="{Binding SelectedVersion}" />
     </StackPanel>
 
     <TextBlock DockPanel.Dock="Top" Text="{Binding EmptyHint}" TextWrapping="Wrap" Foreground="#9C2222" Margin="0,0,0,8" />
 
     <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,12,0,0">
-      <TextBlock Text="{Binding Loc[sie_edit]}" VerticalAlignment="Center" Margin="0,0,12,0" FontWeight="SemiBold" />
+      <TextBlock Text="{Binding EditTitle}" VerticalAlignment="Center" Margin="0,0,12,0" FontWeight="SemiBold" />
       <TextBlock Text="{Binding Loc[sie_col_line]}" VerticalAlignment="Center" Margin="0,0,6,0" />
       <TextBox Width="90" Padding="6" Margin="0,0,12,0" Text="{Binding NewLine, UpdateSourceTrigger=PropertyChanged}" />
       <TextBlock Text="SIE IP" VerticalAlignment="Center" Margin="0,0,6,0" />
       <TextBox Width="150" Padding="6" Margin="0,0,12,0" Text="{Binding NewIp, UpdateSourceTrigger=PropertyChanged}" />
       <Button Content="{Binding Loc[sie_save]}" Command="{Binding SaveLineCommand}" />
+      <Button Content="{Binding Loc[sie_cancel]}" Command="{Binding CancelEditCommand}" />
     </StackPanel>
     <TextBlock DockPanel.Dock="Bottom" Text="{Binding Summary}" Foreground="{StaticResource Muted}" Margin="0,8,0,0" />
 
     <Border DockPanel.Dock="Right" Width="500" Margin="16,0,0,0" Padding="14" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="4"
             Visibility="{Binding IsPreviewing, Converter={StaticResource Visible}}">
       <DockPanel>
-        <TextBlock DockPanel.Dock="Top" Text="{Binding Loc[sie_preview]}" FontWeight="Bold" Margin="0,0,0,8" />
+        <TextBlock DockPanel.Dock="Top" Text="{Binding PreviewTitle}" FontWeight="Bold" Margin="0,0,0,8" />
         <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0" LastChildFill="False">
           <Button Content="{Binding Loc[sie_cancel]}" Command="{Binding CancelCommand}" />
-          <Button DockPanel.Dock="Right" Margin="0" Style="{StaticResource PrimaryButton}" Content="{Binding Loc[sie_apply]}" Command="{Binding ApplyCommand}" />
+          <Button DockPanel.Dock="Right" Margin="0" Style="{StaticResource PrimaryButton}" Content="{Binding ApplyText}" Command="{Binding ApplyCommand}" />
         </DockPanel>
         <TextBlock DockPanel.Dock="Bottom" Text="{Binding PortNote}" Foreground="#7A5200" TextWrapping="Wrap" Margin="0,8,0,0" />
         <DataGrid ItemsSource="{Binding Changes}">
@@ -59,7 +66,21 @@
       </DockPanel>
     </Border>
 
-    <DataGrid ItemsSource="{Binding Lines}" IsReadOnly="True">
+    <DataGrid ItemsSource="{Binding Lines}" SelectedItem="{Binding SelectedLine}" IsReadOnly="True" RowStyle="{StaticResource LineRow}">
+      <DataGrid.InputBindings>
+        <KeyBinding Key="Delete" Command="{Binding Data.DeleteCommand, Source={StaticResource Vm}}" />
+      </DataGrid.InputBindings>
+      <DataGrid.ContextMenu>
+        <ContextMenu>
+          <MenuItem Header="{Binding Data.Loc[sie_menu_edit], Source={StaticResource Vm}}" Command="{Binding Data.EditCommand, Source={StaticResource Vm}}" />
+          <Separator />
+          <MenuItem Header="{Binding Data.Loc[sie_menu_copy_line], Source={StaticResource Vm}}" Command="{Binding Data.CopyLineCommand, Source={StaticResource Vm}}" />
+          <MenuItem Header="{Binding Data.Loc[sie_menu_copy_ip], Source={StaticResource Vm}}" Command="{Binding Data.CopyIpCommand, Source={StaticResource Vm}}" />
+          <MenuItem Header="{Binding Data.Loc[sie_menu_copy_both], Source={StaticResource Vm}}" Command="{Binding Data.CopyBothCommand, Source={StaticResource Vm}}" />
+          <Separator />
+          <MenuItem Header="{Binding Data.Loc[sie_menu_delete], Source={StaticResource Vm}}" Command="{Binding Data.DeleteCommand, Source={StaticResource Vm}}" />
+        </ContextMenu>
+      </DataGrid.ContextMenu>
       <DataGrid.Columns>
         <DataGridTextColumn Header="{Binding Data.Loc[sie_col_line], Source={StaticResource Vm}}" Width="100" Binding="{Binding Line}" ElementStyle="{StaticResource Cell}" />
         <DataGridTextColumn Header="SIE IP" Width="*" Binding="{Binding SieIp}" ElementStyle="{StaticResource Cell}" />

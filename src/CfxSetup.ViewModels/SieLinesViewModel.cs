@@ -15,6 +15,9 @@ namespace CfxSetup.ViewModels
         private string _search = "";
         private string _newLine = "";
         private string _newIp = "";
+        private SieLine? _selectedLine;
+        private SieLine? _editing;
+        private SieVersionItem? _selectedVersion;
 
         public Localizer Loc { get; }
         public IReadOnlyList<SieChangeRow> Changes { get; private set; } = Array.Empty<SieChangeRow>();
@@ -24,6 +27,12 @@ namespace CfxSetup.ViewModels
         public RelayCommand CancelCommand { get; }
         public RelayCommand ExportCommand { get; }
         public RelayCommand SaveLineCommand { get; }
+        public RelayCommand EditCommand { get; }
+        public RelayCommand CancelEditCommand { get; }
+        public RelayCommand DeleteCommand { get; }
+        public RelayCommand CopyLineCommand { get; }
+        public RelayCommand CopyIpCommand { get; }
+        public RelayCommand CopyBothCommand { get; }
 
         public SieLinesViewModel(SieStore store, IDialogs dialogs, Localizer loc)
         {
@@ -35,6 +44,13 @@ namespace CfxSetup.ViewModels
             CancelCommand = new RelayCommand(ClosePreview, () => IsPreviewing);
             ExportCommand = new RelayCommand(Export, () => _store.Current.Lines.Count > 0);
             SaveLineCommand = new RelayCommand(SaveLine, () => NewLine.Trim().Length > 0 && NewIp.Trim().Length > 0);
+
+            EditCommand = new RelayCommand(BeginEdit, () => SelectedLine != null);
+            CancelEditCommand = new RelayCommand(EndEdit, () => Editing != null);
+            DeleteCommand = new RelayCommand(Delete, () => SelectedLine != null);
+            CopyLineCommand = new RelayCommand(() => _dialogs.Copy(SelectedLine!.Line), () => SelectedLine != null);
+            CopyIpCommand = new RelayCommand(() => _dialogs.Copy(SelectedLine!.SieIp), () => SelectedLine != null);
+            CopyBothCommand = new RelayCommand(() => _dialogs.Copy(SelectedLine!.Line + "\t" + SelectedLine.SieIp), () => SelectedLine != null);
 
             store.Changed += (_, _) => RaiseList();
             loc.LanguageChanged += (_, _) =>
@@ -50,8 +66,54 @@ namespace CfxSetup.ViewModels
 
         public string Summary => Loc.Format("sie_summary", _store.Current.Lines.Count, _store.Current.Port);
         /// <summary>清單是空的時，說明檔案應該放在哪裡。</summary>
-        public string EmptyHint => _store.Current.Lines.Count > 0 ? "" : Loc.Format("sie_empty", _store.FilePath);
+        public string EmptyHint => _store.Current.Lines.Count > 0 || File.Exists(_store.FilePath) ? "" : Loc.Format("sie_empty", _store.FilePath);
         public bool IsPreviewing => _incoming != null;
+
+        /// <summary>預覽的是舊版本：會整份取代，不能只選其中幾項。</summary>
+        public bool IsRestoring { get; private set; }
+        public string PreviewTitle => Loc[IsRestoring ? "sie_restore_preview" : "sie_preview"];
+        public string ApplyText => Loc[IsRestoring ? "sie_restore" : "sie_apply"];
+
+        public SieLine? SelectedLine
+        {
+            get => _selectedLine;
+            set
+            {
+                if (!Set(ref _selectedLine, value))
+                    return;
+                foreach (var command in new[] { EditCommand, DeleteCommand, CopyLineCommand, CopyIpCommand, CopyBothCommand })
+                    command.Refresh();
+            }
+        }
+
+        /// <summary>正在修改的線體；null 表示新增。</summary>
+        public SieLine? Editing
+        {
+            get => _editing;
+            private set
+            {
+                if (!Set(ref _editing, value))
+                    return;
+                Raise(nameof(EditTitle));
+                CancelEditCommand.Refresh();
+            }
+        }
+
+        public string EditTitle => Editing == null ? Loc["sie_edit"] : Loc.Format("sie_editing", Editing.Line);
+
+        public IReadOnlyList<SieVersionItem> Versions =>
+            _store.GetVersions().Select(v => new SieVersionItem(v, Loc)).ToList();
+
+        /// <summary>選擇舊版本後先顯示差異，按「還原」才套用。</summary>
+        public SieVersionItem? SelectedVersion
+        {
+            get => _selectedVersion;
+            set
+            {
+                if (Set(ref _selectedVersion, value) && value != null)
+                    PreviewVersion(value.Version);
+            }
+        }
 
         /// <summary>新檔案的埠號不同時提醒，因為它會影響所有線體。</summary>
         public string PortNote => _incoming != null && _incoming.Port != _store.Current.Port
@@ -102,6 +164,7 @@ namespace CfxSetup.ViewModels
                     _dialogs.ShowInfo(Loc["sie_up_to_date"]);
                     return;
                 }
+                ClosePreview();
                 _incoming = incoming;
                 Changes = changes.Select(c => new SieChangeRow(c, Loc)).ToList();
                 RaisePreview();
@@ -110,13 +173,18 @@ namespace CfxSetup.ViewModels
 
         private void Apply() => Try(() =>
         {
-            _store.Update(SieMerge.Apply(_store.Current, _incoming!, Changes.Where(c => c.IsSelected).Select(c => c.Change)));
+            _store.Update(IsRestoring
+                ? _incoming!
+                : SieMerge.Apply(_store.Current, _incoming!, Changes.Where(c => c.IsSelected).Select(c => c.Change)));
+            EndEdit();
             ClosePreview();
         });
 
         private void ClosePreview()
         {
             _incoming = null;
+            IsRestoring = false;
+            SelectedVersion = null;
             Changes = Array.Empty<SieChangeRow>();
             RaisePreview();
         }
@@ -126,6 +194,21 @@ namespace CfxSetup.ViewModels
             string? path = _dialogs.SaveJsonFile("sie_config.json");
             if (path != null)
                 Try(() => _store.Current.Save(path));
+        }
+
+        /// <summary>把選取的線體放進下方輸入框，儲存時會取代原本那一條。</summary>
+        private void BeginEdit()
+        {
+            Editing = SelectedLine;
+            NewLine = Editing!.Line;
+            NewIp = Editing.SieIp;
+        }
+
+        private void EndEdit()
+        {
+            Editing = null;
+            NewLine = "";
+            NewIp = "";
         }
 
         private void SaveLine()
@@ -138,17 +221,57 @@ namespace CfxSetup.ViewModels
             }
 
             var old = _store.Current.Find(line.Line);
-            if (old != null && old.SieIp != line.SieIp
+            var editing = Editing;
+            if (editing != null && old != null && !SieConfig.SameLine(old, editing))
+            {
+                // 改名撞到另一條線時不直接覆蓋，避免不小心少掉一條
+                _dialogs.ShowError(Loc.Format("sie_name_exists", old.Line, old.SieIp));
+                return;
+            }
+            if (editing == null && old != null && old.SieIp != line.SieIp
                 && !_dialogs.Confirm(Loc.Format("sie_confirm_update", old.Line, old.SieIp, line.SieIp)))
                 return;
 
             Try(() =>
             {
-                _store.Update(_store.Current.With(line));
-                ClosePreview();   // 清單已改變，先前的預覽不再正確
-                NewLine = "";
-                NewIp = "";
+                bool same = old != null && old.Line == line.Line && old.SieIp == line.SieIp;
+                if (!same)   // 沒有改變就不寫檔，免得多出一樣的版本
+                {
+                    var config = editing == null ? _store.Current : _store.Current.Without(editing);
+                    _store.Update(config.With(line));
+                    ClosePreview();   // 清單已改變，先前的預覽不再正確
+                }
+                EndEdit();
             });
+        }
+
+        private void Delete()
+        {
+            var line = SelectedLine!;
+            if (!_dialogs.Confirm(Loc.Format("sie_confirm_delete", line.Line, line.SieIp)))
+                return;
+            Try(() =>
+            {
+                _store.Update(_store.Current.Without(line));
+                ClosePreview();
+                if (Editing != null && SieConfig.SameLine(Editing, line))
+                    EndEdit();
+            });
+        }
+
+        private void PreviewVersion(SieVersion version)
+        {
+            var changes = SieMerge.Diff(_store.Current, version.Config);
+            if (changes.Count == 0 && version.Config.Port == _store.Current.Port)
+            {
+                ClosePreview();
+                _dialogs.ShowInfo(Loc["sie_version_same"]);
+                return;
+            }
+            _incoming = version.Config;
+            IsRestoring = true;
+            Changes = changes.Select(c => new SieChangeRow(c, Loc, canChoose: false)).ToList();
+            RaisePreview();
         }
 
         private void Try(Action action)
@@ -172,6 +295,8 @@ namespace CfxSetup.ViewModels
             Raise(nameof(Lines));
             Raise(nameof(Summary));
             Raise(nameof(EmptyHint));
+            Raise(nameof(EditTitle));
+            Raise(nameof(Versions));
             ExportCommand.Refresh();
         }
 
@@ -182,9 +307,25 @@ namespace CfxSetup.ViewModels
             Raise(nameof(Changes));
             Raise(nameof(IsPreviewing));
             Raise(nameof(PortNote));
+            Raise(nameof(PreviewTitle));
+            Raise(nameof(ApplyText));
             ApplyCommand.Refresh();
             CancelCommand.Refresh();
         }
+    }
+
+    public sealed class SieVersionItem
+    {
+        public SieVersion Version { get; }
+        private readonly string _text;
+
+        public SieVersionItem(SieVersion version, Localizer loc)
+        {
+            Version = version;
+            _text = loc.Format("sie_version", version.Time.ToString("yyyy-MM-dd HH:mm:ss"), version.Config.Lines.Count);
+        }
+
+        public override string ToString() => _text;
     }
 
     public sealed class SieChangeRow : ObservableObject
@@ -194,17 +335,18 @@ namespace CfxSetup.ViewModels
 
         public SieChange Change { get; }
 
-        public SieChangeRow(SieChange change, Localizer loc)
+        public SieChangeRow(SieChange change, Localizer loc, bool canChoose = true)
         {
+            CanSelect = canChoose && change.Kind != SieChangeKind.Keep;
             Change = change;
             _loc = loc;
-            _isSelected = CanSelect;
+            _isSelected = change.Kind != SieChangeKind.Keep;
         }
 
-        public bool CanSelect => Change.Kind != SieChangeKind.Keep;
+        public bool CanSelect { get; }
         public string Line => Change.Line;
         public string CurrentIp => Change.CurrentIp ?? "—";
-        public string NewIp => Change.NewIp ?? _loc["sie_not_in_file"];
+        public string NewIp => Change.NewIp ?? (Change.Kind == SieChangeKind.Remove ? "—" : _loc["sie_not_in_file"]);
         public string KindText => _loc["sie_kind_" + Change.Kind.ToString().ToLowerInvariant()];
 
         public bool IsSelected

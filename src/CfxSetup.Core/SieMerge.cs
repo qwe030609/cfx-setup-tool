@@ -3,7 +3,7 @@ using System.Linq;
 
 namespace CfxSetup.Core
 {
-    public enum SieChangeKind { Add, Update, Keep }
+    public enum SieChangeKind { Add, Update, Keep, Remove }
 
     public sealed class SieChange
     {
@@ -41,6 +41,12 @@ namespace CfxSetup.Core
                 .Select(l => new SieChange(SieChangeKind.Keep, l.Line, l.SieIp, null)));
             return changes;
         }
+
+        /// <summary>還原版本時的完整差異：目標版本沒有的線體會移除，相同的不列出。</summary>
+        public static IReadOnlyList<SieChange> Diff(SieConfig current, SieConfig target) =>
+            Preview(current, target)
+                .Select(c => c.Kind == SieChangeKind.Keep ? new SieChange(SieChangeKind.Remove, c.Line, c.CurrentIp, null) : c)
+                .ToList();
 
         /// <summary>套用選取的項目。埠號與廠區名稱採用新檔案的內容。</summary>
         public static SieConfig Apply(SieConfig current, SieConfig incoming, IEnumerable<SieChange> selected)

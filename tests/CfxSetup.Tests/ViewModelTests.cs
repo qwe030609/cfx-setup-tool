@@ -143,6 +143,113 @@ public class ViewModelTests : IDisposable
         Assert.Equal(3, reloaded.Current.Lines.Count);
     }
 
+    private string[] Lines => _sie.Lines.Select(l => l.ToString()).ToArray();
+
+    private void Select(string line) => _sie.SelectedLine = _sie.Lines.Single(l => l.Line == line);
+
+    [Fact]
+    public void 右鍵複製()
+    {
+        Assert.False(_sie.CopyIpCommand.CanExecute());
+        Select("L02");
+        _sie.CopyLineCommand.Execute();
+        Assert.Equal("L02", _dialogs.Copied);
+        _sie.CopyIpCommand.Execute();
+        Assert.Equal("192.0.2.11", _dialogs.Copied);
+        _sie.CopyBothCommand.Execute();
+        Assert.Equal("L02\t192.0.2.11", _dialogs.Copied);
+    }
+
+    [Fact]
+    public void 雙擊修改_可改IP與名稱()
+    {
+        Select("L01");
+        _sie.EditCommand.Execute();
+        Assert.Equal(("L01", "192.0.2.10"), (_sie.NewLine, _sie.NewIp));
+        Assert.Contains("L01", _sie.EditTitle);
+        _sie.NewLine = "L10";
+        _sie.NewIp = "192.0.2.50";
+        _sie.SaveLineCommand.Execute();
+        Assert.Equal(new[] { "L02  192.0.2.11", "L10  192.0.2.50" }, Lines);   // 是改名，不是多一條
+        Assert.Null(_sie.Editing);
+        Assert.Empty(_dialogs.Confirms);
+    }
+
+    [Fact]
+    public void 改名撞到其他線體時不覆蓋()
+    {
+        Select("L01");
+        _sie.EditCommand.Execute();
+        _sie.NewLine = "l02";
+        _sie.SaveLineCommand.Execute();
+        Assert.Single(_dialogs.Errors);
+        Assert.Equal(new[] { "L01  192.0.2.10", "L02  192.0.2.11" }, Lines);
+    }
+
+    [Fact]
+    public void 沒有改變時不產生新版本()
+    {
+        Select("L01");
+        _sie.EditCommand.Execute();
+        _sie.SaveLineCommand.Execute();
+        Assert.Null(_sie.Editing);
+        Assert.Empty(_sie.Versions);
+    }
+
+    [Fact]
+    public void 刪除需確認_並可從版本還原_還原後也能再復原()
+    {
+        Select("L01");
+        _dialogs.Answer = false;
+        _sie.DeleteCommand.Execute();
+        Assert.Equal(2, Lines.Length);
+        _dialogs.Answer = true;
+        _sie.DeleteCommand.Execute();
+        Assert.Equal(new[] { "L02  192.0.2.11" }, Lines);
+
+        _sie.SelectedVersion = Assert.Single(_sie.Versions);
+        Assert.True(_sie.IsRestoring);
+        Assert.Single(Lines);   // 只是預覽
+        Assert.Equal((SieChangeKind.Add, "L01"), (_sie.Changes.Single().Change.Kind, _sie.Changes.Single().Line));
+        _sie.ApplyCommand.Execute();
+        Assert.Equal(new[] { "L01  192.0.2.10", "L02  192.0.2.11" }, Lines);
+        Assert.False(_sie.IsPreviewing);
+
+        Assert.Equal(2, _sie.Versions.Count);
+        _sie.SelectedVersion = _sie.Versions[0];   // 還原之前的狀態
+        Assert.Equal(SieChangeKind.Remove, _sie.Changes.Single().Change.Kind);
+        _sie.ApplyCommand.Execute();
+        Assert.Equal(new[] { "L02  192.0.2.11" }, Lines);
+    }
+
+    [Fact]
+    public void 全部刪除後仍可重新載入與還原()
+    {
+        foreach (string line in new[] { "L01", "L02" })
+        {
+            Select(line);
+            _sie.DeleteCommand.Execute();
+        }
+        Assert.Empty(_dialogs.Errors);
+        Assert.Equal("", _sie.EmptyHint);   // 檔案存在，只是空的
+        var reloaded = new SieStore(_out.File("sie_config.json"));
+        reloaded.Load();
+        Assert.Empty(reloaded.Current.Lines);
+        Assert.Equal(2, reloaded.GetVersions().Count);
+    }
+
+    [Fact]
+    public void 取消還原預覽_清單不變()
+    {
+        Select("L01");
+        _sie.DeleteCommand.Execute();
+        _sie.SelectedVersion = _sie.Versions[0];
+        _sie.CancelCommand.Execute();
+        Assert.Null(_sie.SelectedVersion);
+        Assert.False(_sie.IsRestoring);
+        Assert.Single(Lines);
+    }
+
     [Fact]
     public void 沒有SIE清單時說明檔案位置()
     {

@@ -50,6 +50,9 @@ namespace CfxSetup.Core
         public SieConfig With(SieLine line) =>
             new SieConfig(Site, Port, Lines.Where(l => !SameLine(l, line)).Concat(new[] { line }));
 
+        public SieConfig Without(SieLine line) =>
+            new SieConfig(Site, Port, Lines.Where(l => !SameLine(l, line)));
+
         public static bool SameLine(SieLine a, SieLine b) =>
             string.Equals(a.Line, b.Line, StringComparison.OrdinalIgnoreCase);
 
@@ -61,9 +64,11 @@ namespace CfxSetup.Core
             && parsed.AddressFamily == AddressFamily.InterNetwork
             && parsed.ToString() == ip;
 
-        public static SieConfig Load(string path) => Parse(File.ReadAllText(path), Path.GetFileName(path));
+        /// <param name="allowEmpty">工具自己的檔案可以是空的（全部刪除後）；匯入的檔案不行，那通常是選錯檔案。</param>
+        public static SieConfig Load(string path, bool allowEmpty = false) =>
+            Parse(File.ReadAllText(path), Path.GetFileName(path), allowEmpty);
 
-        public static SieConfig Parse(string text, string fileName)
+        public static SieConfig Parse(string text, string fileName, bool allowEmpty = false)
         {
             var json = JsonText.ParseObject(text, fileName);
             if (json["schemaVersion"] is not JValue { Value: 1L })
@@ -77,7 +82,7 @@ namespace CfxSetup.Core
                 port = (int)p;
             }
 
-            if (json["lines"] is not JArray { Count: > 0 } array)
+            if (json["lines"] is not JArray array || (array.Count == 0 && !allowEmpty))
                 throw new CfxFileException(IssueCodes.InvalidSieConfig, fileName, "lines");
 
             var lines = new List<SieLine>();
