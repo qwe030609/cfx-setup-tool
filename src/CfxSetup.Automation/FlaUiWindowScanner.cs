@@ -10,6 +10,11 @@ using FlaUI.UIA3;
 
 namespace CfxSetup.Automation
 {
+    internal static class RectangleExtensions
+    {
+        public static Box ToBox(this System.Drawing.Rectangle r) => new Box(r.Left, r.Top, r.Width, r.Height);
+    }
+
     /// <summary>以 Windows UI Automation 讀取視窗內容。這個類別只讀取屬性，不呼叫任何會改變目標程式的方法。</summary>
     public sealed class FlaUiWindowScanner : IWindowScanner
     {
@@ -57,7 +62,7 @@ namespace CfxSetup.Automation
                 Name = properties.Name.ValueOrDefault ?? "",
                 ClassName = properties.ClassName.ValueOrDefault ?? "",
                 IsEnabled = properties.IsEnabled.ValueOrDefault,
-                Bounds = Format(properties.BoundingRectangle.ValueOrDefault),
+                Bounds = properties.BoundingRectangle.ValueOrDefault.ToBox(),
                 Value = isPassword ? "***" : element.Patterns.Value.PatternOrDefault?.Value.ValueOrDefault,
                 ToggleState = element.Patterns.Toggle.PatternOrDefault?.ToggleState.ValueOrDefault.ToString(),
             };
@@ -81,8 +86,6 @@ namespace CfxSetup.Automation
             }
             return info;
         }
-
-        private static string Format(System.Drawing.Rectangle r) => $"{r.Left},{r.Top},{r.Width}x{r.Height}";
 
         private static string ProcessName(int id)
         {

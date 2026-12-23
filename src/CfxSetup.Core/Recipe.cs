@@ -58,12 +58,18 @@ namespace CfxSetup.Core
 
         /// <summary>只有這個核取方塊已勾選時才執行，否則略過。例如未連線時不需要按斷線。</summary>
         public string? OnlyIfChecked { get; set; }
+
+        /// <summary>按鈕停用時略過，而不是等待它可用。</summary>
+        public bool OnlyIfEnabled { get; set; }
         public int TimeoutMs { get; set; } = 10000;
     }
 
     public sealed class RecipeWindow
     {
-        [JsonProperty(Required = Required.Always)] public string AutomationId { get; set; } = "";
+        public string AutomationId { get; set; } = "";
+
+        /// <summary>視窗沒有 AutomationId 時，改用完整標題尋找。</summary>
+        public string? Title { get; set; }
         [JsonProperty(Required = Required.Always)] public string Process { get; set; } = "";
         public RecipeOpen? Open { get; set; }
     }
@@ -76,6 +82,9 @@ namespace CfxSetup.Core
         [JsonProperty(Required = Required.Always)] public RecipeWindow Window { get; set; } = new RecipeWindow();
         [JsonProperty(Required = Required.Always)] public List<RecipeField> Fields { get; set; } = new List<RecipeField>();
         [JsonProperty(Required = Required.Always)] public List<RecipeAction> Actions { get; set; } = new List<RecipeAction>();
+
+        /// <summary>填寫欄位之前要執行的步驟，例如連線中無法編輯時先斷線。</summary>
+        public List<RecipeAction> Before { get; set; } = new List<RecipeAction>();
         public bool RequiresRestart { get; set; }
 
         private static readonly JsonSerializerSettings Settings = new JsonSerializerSettings
@@ -84,6 +93,11 @@ namespace CfxSetup.Core
             Converters = { new StringEnumConverter(new CamelCaseNamingStrategy(), allowIntegerValues: false) },
             MissingMemberHandling = MissingMemberHandling.Error,   // 拼錯的欄位名稱要報錯，不可默默忽略
         };
+
+        public string ToJson() => JsonConvert.SerializeObject(this, Formatting.Indented, new JsonSerializerSettings
+        {
+            ContractResolver = Settings.ContractResolver, Converters = Settings.Converters, NullValueHandling = NullValueHandling.Ignore,
+        });
 
         public static Recipe Load(string path) => Parse(File.ReadAllText(path), Path.GetFileName(path));
 
@@ -105,11 +119,12 @@ namespace CfxSetup.Core
                 : !MachineTypes.All.Contains(recipe.MachineType) ? "machineType"
                 : recipe.Fields.Count == 0 ? "fields"
                 : recipe.Fields.Select(f => f.AutomationId).Distinct().Count() != recipe.Fields.Count ? "fields: duplicate automationId"
+                : recipe.Window.AutomationId.Length == 0 && recipe.Window.Title == null ? "window"
                 : recipe.AllIds().Any(string.IsNullOrWhiteSpace) ? "automationId"
                 : recipe.Fields.Any(f => f.Type == RecipeFieldType.CheckBox && f.Value != RecipeField.On && f.Value != RecipeField.Off) ? "checkBox value"
                 : recipe.Window.Open is { Path: { Count: 0 } } ? "open.path"
                 : recipe.Fields.Any(f => f.Unlock != null && !Regex.IsMatch(f.Unlock.Password, @"\A[0-9]+\z")) ? "unlock.password"
-                : recipe.Actions.Any(a => a.TimeoutMs < 0) ? "timeoutMs"
+                : recipe.Before.Concat(recipe.Actions).Any(a => a.TimeoutMs < 0) ? "timeoutMs"
                 : recipe.Fields.SelectMany(f => Variables.Names(f.Value)).FirstOrDefault(v => !Variables.All.Contains(v)) is { } unknown ? "{" + unknown + "}"
                 : null;
             if (problem != null)
@@ -118,9 +133,9 @@ namespace CfxSetup.Core
         }
 
         private IEnumerable<string?> AllIds() =>
-            new[] { Window.AutomationId, Window.Process }
+            new[] { Window.Process }
                 .Concat(Fields.Select(f => f.AutomationId))
-                .Concat(Actions.Select(a => a.AutomationId));
+                .Concat(Before.Concat(Actions).Select(a => a.AutomationId));
     }
 
     /// <summary>recipe 中可使用的變數。</summary>

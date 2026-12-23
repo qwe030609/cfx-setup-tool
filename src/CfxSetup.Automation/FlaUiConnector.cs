@@ -22,17 +22,18 @@ namespace CfxSetup.Automation
             var automation = new UIA3Automation();
             try
             {
-                var found = Find(automation, window.AutomationId, window.Process);
+                string shown = window.AutomationId.Length > 0 ? window.AutomationId : window.Title ?? "";
+                var found = Find(automation, window);
                 if (found == null && window.Open != null)
                 {
                     var main = Find(automation, window.Open.WindowId, window.Process)
                         ?? throw new CfxFileException(IssueCodes.WindowNotFound, window.Open.WindowId, window.Process);
-                    ClickMenu(main, window.Open, window.AutomationId);
-                    found = WaitUntil(() => Find(automation, window.AutomationId, window.Process), OpenTimeoutMs)
-                        ?? throw new CfxFileException(IssueCodes.OpenFailed, window.AutomationId);
+                    ClickMenu(main, window.Open, shown);
+                    found = WaitUntil(() => Find(automation, window), OpenTimeoutMs)
+                        ?? throw new CfxFileException(IssueCodes.OpenFailed, shown);
                 }
                 if (found == null)
-                    throw new CfxFileException(IssueCodes.WindowNotFound, window.AutomationId, window.Process);
+                    throw new CfxFileException(IssueCodes.WindowNotFound, shown, window.Process);
                 return new FlaUiSession(automation, found);
             }
             catch (Exception ex)
@@ -42,6 +43,18 @@ namespace CfxSetup.Automation
                     throw;
                 throw new CfxFileException(IssueCodes.UiError, ex.Message);
             }
+        }
+
+        private static AutomationElement? Find(UIA3Automation automation, RecipeWindow window)
+        {
+            if (window.AutomationId.Length > 0)
+                return Find(automation, window.AutomationId, window.Process);
+            var found = automation.GetDesktop().FindAllChildren()
+                .Where(e => (e.Properties.Name.ValueOrDefault ?? "") == window.Title && IsProcess(e.Properties.ProcessId.ValueOrDefault, window.Process))
+                .ToList();
+            if (found.Count > 1)
+                throw new CfxFileException(IssueCodes.MultipleWindows, window.Title ?? "");
+            return found.FirstOrDefault();
         }
 
         private static AutomationElement? Find(UIA3Automation automation, string automationId, string process)
@@ -192,6 +205,7 @@ namespace CfxSetup.Automation
             var pattern = e.Patterns.Value.Pattern;
             if (pattern.IsReadOnly.ValueOrDefault)
                 throw new CfxFileException(IssueCodes.ElementDisabled, automationId);
+            FocusIfWpf(e);
             pattern.SetValue(value);
             return true;
         });
@@ -211,9 +225,20 @@ namespace CfxSetup.Automation
 
         public void Click(string automationId) => Use(automationId, e =>
         {
+            FocusIfWpf(e);
             Send(() => e.Patterns.Invoke.Pattern.Invoke());
             return true;
         });
+
+        /// <summary>
+        /// WPF 的輸入框通常在失去焦點時才把內容交給程式，所以要讓焦點實際移動。
+        /// WinForms 不需要，而且移動焦點可能會觸發密碼鍵盤之類的行為。
+        /// </summary>
+        private static void FocusIfWpf(AutomationElement element)
+        {
+            if (element.Properties.FrameworkId.ValueOrDefault == "WPF")
+                element.Focus();
+        }
 
         private static void Send(Action action)
         {
@@ -229,12 +254,39 @@ namespace CfxSetup.Automation
 
         public IReadOnlyDictionary<IntPtr, string> GetWindows() => ProcessWindows.Get(_processId);
 
+        /// <summary>規則與 CandidateFinder 相同，見 Locator 的說明。</summary>
+        private AutomationElement[] Resolve(string locator)
+        {
+            if (locator.StartsWith(Locator.NamePrefix, StringComparison.Ordinal))
+            {
+                string name = locator.Substring(Locator.NamePrefix.Length);
+                return OfTypes(Locator.NamedTypes).Where(e => NameOf(e) == name).ToArray();
+            }
+            if (!locator.StartsWith(Locator.LabelPrefix, StringComparison.Ordinal))
+                return _window.FindAllDescendants(cf => cf.ByAutomationId(locator));
+
+            string text = locator.Substring(Locator.LabelPrefix.Length);
+            var labels = OfTypes("Text").Where(e => NameOf(e) == text).ToArray();
+            if (labels.Length != 1)
+                return labels;   // 沒有或重複，由呼叫端回報
+            var inputs = OfTypes(Locator.InputTypes);
+            int index = Locator.NearestInput(labels[0].Properties.BoundingRectangle.ValueOrDefault.ToBox(),
+                inputs.Select(e => e.Properties.BoundingRectangle.ValueOrDefault.ToBox()).ToList());
+            return index < 0 ? Array.Empty<AutomationElement>() : new[] { inputs[index] };
+        }
+
+        private AutomationElement[] OfTypes(params string[] types) => types
+            .SelectMany(t => _window.FindAllDescendants(cf => cf.ByControlType((ControlType)Enum.Parse(typeof(ControlType), t))))
+            .ToArray();
+
+        private static string NameOf(AutomationElement element) => (element.Properties.Name.ValueOrDefault ?? "").Trim();
+
         /// <summary>每次都重新尋找元素，並確認剛好只有一個，再執行操作。</summary>
         private T Use<T>(string automationId, Func<AutomationElement, T> action)
         {
             try
             {
-                var found = _window.FindAllDescendants(cf => cf.ByAutomationId(automationId));
+                var found = Resolve(automationId);
                 if (found.Length == 0)
                     throw new CfxFileException(IssueCodes.ElementNotFound, automationId);
                 if (found.Length > 1)

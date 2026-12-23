@@ -48,10 +48,14 @@ namespace CfxSetup.App
                 // 預設放在工具資料夾內，整包複製到機台時設定檔會一起帶過去
                 OutputFolder = Directory.Exists(_settings.OutputFolder) ? _settings.OutputFolder : Path.Combine(BaseFolder, "configs"),
             };
+            var recipes = new RecipeStore(Path.Combine(BaseFolder, "recipes"));
+            var connector = new FlaUiConnector();
+            var scanner = new FlaUiWindowScanner();
             _main = new MainViewModel(loc, generate, new SieLinesViewModel(store, dialogs, loc),
-                new RunViewModel(new RecipeStore(Path.Combine(BaseFolder, "recipes")), new FlaUiConnector(), dialogs, loc,
+                new RunViewModel(recipes, connector, dialogs, loc,
                     LocalNames, Path.Combine(BaseFolder, "logs")),
-                new ScanViewModel(new FlaUiWindowScanner(), dialogs, loc), dialogs);
+                new BuilderViewModel(scanner, connector, recipes, dialogs, loc),
+                new ScanViewModel(scanner, dialogs, loc), dialogs);
             MainWindow = new MainWindow { DataContext = _main };
             MainWindow.Show();
         }

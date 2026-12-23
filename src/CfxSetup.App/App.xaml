@@ -12,6 +12,7 @@
     <DataTemplate DataType="{x:Type vm:GenerateViewModel}"><local:GenerateView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:SieLinesViewModel}"><local:SieLinesView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:RunViewModel}"><local:RunView /></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:BuilderViewModel}"><local:BuilderView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:ScanViewModel}"><local:ScanView /></DataTemplate>
 
     <Style TargetType="Button">

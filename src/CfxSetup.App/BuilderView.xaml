@@ -1,0 +1,85 @@
+<UserControl x:Class="CfxSetup.App.BuilderView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:CfxSetup.App">
+  <UserControl.Resources>
+    <local:BindingProxy x:Key="Vm" Data="{Binding}" />
+  </UserControl.Resources>
+  <DockPanel>
+    <TextBlock DockPanel.Dock="Top" Style="{StaticResource PageTitle}" Text="{Binding Loc[build_title]}" />
+
+    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+      <TextBlock Text="{Binding Loc[build_sample]}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0" />
+      <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="{Binding Loc[run_open]}" Command="{Binding SampleCommand}" />
+      <TextBlock Text="{Binding SampleText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+    </DockPanel>
+    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+      <TextBlock Text="{Binding Loc[build_window]}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0" />
+      <Button DockPanel.Dock="Right" Margin="8,0,0,0" Style="{StaticResource PrimaryButton}" Content="{Binding Loc[scan_run]}" Command="{Binding ScanCommand}" />
+      <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="{Binding Loc[scan_refresh]}" Command="{Binding RefreshCommand}" />
+      <ComboBox ItemsSource="{Binding Windows}" SelectedItem="{Binding Window}" Padding="8,6" VerticalAlignment="Center" />
+    </DockPanel>
+    <TextBlock DockPanel.Dock="Top" Text="{Binding Loc[build_hint]}" TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="12.5" Margin="0,0,0,8" />
+
+    <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0" LastChildFill="False">
+      <CheckBox Content="{Binding Loc[build_restart]}" IsChecked="{Binding RequiresRestart}" VerticalAlignment="Center" />
+      <Button DockPanel.Dock="Right" Margin="0" Style="{StaticResource PrimaryButton}" Content="{Binding Loc[build_save]}" Command="{Binding SaveCommand}" />
+    </DockPanel>
+
+    <DockPanel DockPanel.Dock="Bottom" Height="170" Margin="0,10,0,0">
+      <TextBlock DockPanel.Dock="Top" Text="{Binding Loc[build_steps]}" FontWeight="SemiBold" Margin="0,0,0,6" />
+      <StackPanel DockPanel.Dock="Right" Margin="10,0,0,0" Width="90">
+        <Button Margin="0,0,0,6" Content="▲" Command="{Binding UpCommand}" />
+        <Button Margin="0,0,0,6" Content="▼" Command="{Binding DownCommand}" />
+        <Button Margin="0" Content="{Binding Loc[build_delete]}" Command="{Binding DeleteCommand}" />
+      </StackPanel>
+      <DataGrid ItemsSource="{Binding Steps}" SelectedItem="{Binding SelectedStep}">
+        <DataGrid.Columns>
+          <DataGridTextColumn Header="{Binding Data.Loc[build_col_step], Source={StaticResource Vm}}" Width="*" IsReadOnly="True"
+                              Binding="{Binding Text, Mode=OneWay}" ElementStyle="{StaticResource Cell}" />
+          <DataGridTemplateColumn Header="{Binding Data.Loc[build_col_skip], Source={StaticResource Vm}}" Width="170">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <CheckBox HorizontalAlignment="Center" VerticalAlignment="Center" IsEnabled="{Binding IsClick}"
+                          IsChecked="{Binding SkipIfDisabled, UpdateSourceTrigger=PropertyChanged}" />
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+        </DataGrid.Columns>
+      </DataGrid>
+    </DockPanel>
+    <WrapPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+      <TextBlock Text="{Binding Loc[build_add]}" VerticalAlignment="Center" Margin="0,0,8,0" />
+      <Button Content="{Binding Loc[build_click_before]}" Command="{Binding ClickBeforeCommand}" />
+      <Button Content="{Binding Loc[build_click_after]}" Command="{Binding ClickAfterCommand}" />
+      <Button Content="{Binding Loc[build_wait_on]}" Command="{Binding WaitCheckedCommand}" />
+      <Button Content="{Binding Loc[build_wait_off]}" Command="{Binding WaitUncheckedCommand}" />
+    </WrapPanel>
+
+    <DataGrid ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}">
+      <DataGrid.Columns>
+        <DataGridTextColumn Header="{Binding Data.Loc[build_col_kind], Source={StaticResource Vm}}" Width="80" IsReadOnly="True"
+                            Binding="{Binding KindText, Mode=OneWay}" ElementStyle="{StaticResource Cell}" />
+        <DataGridTemplateColumn Header="{Binding Data.Loc[build_col_label], Source={StaticResource Vm}}" Width="*">
+          <DataGridTemplateColumn.CellTemplate>
+            <DataTemplate>
+              <TextBox Margin="2,4" VerticalContentAlignment="Center" Text="{Binding Label, UpdateSourceTrigger=PropertyChanged}" />
+            </DataTemplate>
+          </DataGridTemplateColumn.CellTemplate>
+        </DataGridTemplateColumn>
+        <DataGridTextColumn Header="{Binding Data.Loc[build_col_current], Source={StaticResource Vm}}" Width="*" IsReadOnly="True"
+                            Binding="{Binding Current, Mode=OneWay}" ElementStyle="{StaticResource Cell}" />
+        <DataGridTemplateColumn Header="{Binding Data.Loc[build_col_value], Source={StaticResource Vm}}" Width="180">
+          <DataGridTemplateColumn.CellTemplate>
+            <DataTemplate>
+              <ComboBox Margin="2,3" IsEditable="True" IsEnabled="{Binding CanSetValue}" ItemsSource="{Binding ValueOptions, Mode=OneWay}"
+                        Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" />
+            </DataTemplate>
+          </DataGridTemplateColumn.CellTemplate>
+        </DataGridTemplateColumn>
+        <DataGridTextColumn Header="{Binding Data.Loc[build_col_locator], Source={StaticResource Vm}}" Width="*" IsReadOnly="True"
+                            Binding="{Binding LocatorText, Mode=OneWay}" ElementStyle="{StaticResource Cell}" />
+      </DataGrid.Columns>
+    </DataGrid>
+  </DockPanel>
+</UserControl>

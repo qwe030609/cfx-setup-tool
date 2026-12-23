@@ -7,6 +7,7 @@
 - **產生設定檔**：批次加入平台匯出的 JSON，自動判斷機台類型與 SIE，輸出加上 `cfxSetup` 的檔案，預設存到工具資料夾的 `configs/`。產生後可直接前往執行。
 - **SIE 線體清單**：匯入 `sie_config.json`，先預覽新增、變更與保留的線體，再套用。更新前會自動備份。
 - **執行設定**：比對機台程式的目前值與新值，填寫、讀回核對後才按按鈕。直接操作指定的元素，不使用滑鼠、鍵盤或座標。
+- **建立 Recipe**：掃描機台視窗，依目前值自動推測欄位對應，加入要按的按鈕後驗證並儲存，不需手寫 JSON。
 - **視窗掃描**：列出目標視窗的所有元素與 AutomationId，供建立 recipe 使用。只讀取，不操作；密碼欄位不會讀出內容。
 - 介面支援繁體中文與英文。文字在 `lang/*.json`，修改後重開程式即可，不需重新編譯。
 
@@ -41,6 +42,8 @@ dotnet test
 - `fields`：要設定的欄位，依順序處理。`type` 為 `text`（預設）或 `checkBox`（值為 `On` 或 `Off`）。文字的`value` 可用 `{handle}`、`{equipmentId}`、`{networkUri}`、`{localHost}`、`{localPort}`、`{sieUrl}`、`{sieHost}`、`{siePort}`
 - `unlock`：欄位需要密碼時，數字鍵盤視窗的資訊。密碼以明文存放，請妥善保管 recipe；它不會出現在畫面或記錄
 - `window.open`：設定視窗沒開時，要從哪個選單開啟
+- `automationId`：除了 AutomationId，也可寫 `label:標題`（同列右側的欄位）或 `name:名稱`（按鈕）
+- `before`：填寫欄位前的步驟，格式與 `actions` 相同
 - `actions`：欄位全部核對正確後，依序執行的 `click`、`waitChecked`、`waitUnchecked`
 
 每次執行前會將原值備份到 `logs/`。

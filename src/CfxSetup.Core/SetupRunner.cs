@@ -107,6 +107,8 @@ namespace CfxSetup.Core
             {
                 var known = _ui.GetWindows();
 
+                if (!fieldsOnly)
+                    Execute(_recipe.Before, known, cancel, ref pressed);
                 foreach (var field in fields.Where(f => f.Changed))
                 {
                     Guard(known, cancel);
@@ -117,7 +119,7 @@ namespace CfxSetup.Core
                         _ui.Unlock(field.AutomationId, unlock);
                         Guard(known, cancel);
                     }
-                    if (!_ui.IsEnabled(field.AutomationId))
+                    if (!Poll(() => _ui.IsEnabled(field.AutomationId), ReadBackTimeoutMs, cancel))
                         throw new CfxFileException(IssueCodes.ElementDisabled, field.Label);
                     _report(new RunEvent("run_set", field.Label, field.New));
                     if (field.Type == RecipeFieldType.CheckBox)
@@ -132,28 +134,7 @@ namespace CfxSetup.Core
 
                 if (!fieldsOnly)
                 {
-                    foreach (var action in _recipe.Actions)
-                    {
-                        Guard(known, cancel);
-                        if (action.OnlyIfChecked != null && !_ui.IsChecked(action.OnlyIfChecked))
-                        {
-                            _report(new RunEvent("run_skip", action.Label));
-                            continue;
-                        }
-                        if (action.Type == RecipeActionType.Click)
-                        {
-                            WaitFor(() => _ui.IsEnabled(action.AutomationId), action, known, cancel, IssueCodes.ElementDisabled);
-                            _report(new RunEvent("run_click", action.Label));
-                            pressed = true;
-                            _ui.Click(action.AutomationId);
-                        }
-                        else
-                        {
-                            bool expected = action.Type == RecipeActionType.WaitChecked;
-                            _report(new RunEvent(expected ? "run_wait_on" : "run_wait_off", action.Label));
-                            WaitFor(() => _ui.IsChecked(action.AutomationId) == expected, action, known, cancel, IssueCodes.WaitTimeout);
-                        }
-                    }
+                    Execute(_recipe.Actions, known, cancel, ref pressed);
                     VerifyAll(fields, known, cancel);
                 }
                 return new RunResult(null, pressed);
@@ -165,6 +146,33 @@ namespace CfxSetup.Core
             catch (OperationCanceledException)
             {
                 return new RunResult(Issue.Error(IssueCodes.Cancelled), pressed);
+            }
+        }
+
+        private void Execute(IEnumerable<RecipeAction> actions, IReadOnlyDictionary<IntPtr, string> known,
+            CancellationToken cancel, ref bool pressed)
+        {
+            foreach (var action in actions)
+            {
+                Guard(known, cancel);
+                if ((action.OnlyIfChecked != null && !_ui.IsChecked(action.OnlyIfChecked))
+                    || (action.OnlyIfEnabled && !_ui.IsEnabled(action.AutomationId)))
+                {
+                    _report(new RunEvent("run_skip", action.Label));
+                }
+                else if (action.Type == RecipeActionType.Click)
+                {
+                    WaitFor(() => _ui.IsEnabled(action.AutomationId), action, known, cancel, IssueCodes.ElementDisabled);
+                    _report(new RunEvent("run_click", action.Label));
+                    pressed = true;
+                    _ui.Click(action.AutomationId);
+                }
+                else
+                {
+                    bool expected = action.Type == RecipeActionType.WaitChecked;
+                    _report(new RunEvent(expected ? "run_wait_on" : "run_wait_off", action.Label));
+                    WaitFor(() => _ui.IsChecked(action.AutomationId) == expected, action, known, cancel, IssueCodes.WaitTimeout);
+                }
             }
         }
 

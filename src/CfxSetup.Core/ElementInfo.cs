@@ -16,8 +16,11 @@ namespace CfxSetup.Core
         public string? Value { get; set; }
         public string? ToggleState { get; set; }
         public bool IsEnabled { get; set; }
-        public string Bounds { get; set; } = "";
+        public Box Bounds { get; set; }
         public List<ElementInfo> Children { get; } = new List<ElementInfo>();
+
+        public IEnumerable<ElementInfo> SelfAndDescendants() =>
+            new[] { this }.Concat(Children.SelectMany(c => c.SelfAndDescendants()));
 
         public int Count => 1 + Children.Sum(c => c.Count);
 
@@ -37,7 +40,7 @@ namespace CfxSetup.Core
             Add(text, "Value", Value);
             Add(text, "Toggle", ToggleState);
             Add(text, "Class", ClassName);
-            Add(text, "At", Bounds);
+            Add(text, "At", Bounds.IsEmpty ? null : Bounds.ToString());
             if (!IsEnabled)
                 text.Append(" [disabled]");
             text.Append(Environment.NewLine);

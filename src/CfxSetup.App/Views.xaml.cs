@@ -30,6 +30,11 @@ namespace CfxSetup.App
         public RunView() => InitializeComponent();
     }
 
+    public partial class BuilderView : UserControl
+    {
+        public BuilderView() => InitializeComponent();
+    }
+
     public partial class ScanView : UserControl
     {
         public ScanView() => InitializeComponent();

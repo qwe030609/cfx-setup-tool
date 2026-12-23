@@ -24,6 +24,7 @@ namespace CfxSetup.ViewModels
         public GenerateViewModel Generate { get; }
         public SieLinesViewModel SieLines { get; }
         public RunViewModel Run { get; }
+        public BuilderViewModel Builder { get; }
         public ScanViewModel Scan { get; }
 
         /// <summary>T1B 模式支援的語言；語言名稱固定以該語言本身顯示。</summary>
@@ -33,12 +34,13 @@ namespace CfxSetup.ViewModels
             new LanguageOption("en", "English"),
         };
 
-        public MainViewModel(Localizer loc, GenerateViewModel generate, SieLinesViewModel sieLines, RunViewModel run, ScanViewModel scan, IDialogs dialogs)
+        public MainViewModel(Localizer loc, GenerateViewModel generate, SieLinesViewModel sieLines, RunViewModel run, BuilderViewModel builder, ScanViewModel scan, IDialogs dialogs)
         {
             Loc = loc;
             Generate = generate;
             SieLines = sieLines;
             Run = run;
+            Builder = builder;
             Scan = scan;
             _page = generate;
             _dialogs = dialogs;
@@ -56,6 +58,7 @@ namespace CfxSetup.ViewModels
                 Raise(nameof(IsGeneratePage));
                 Raise(nameof(IsSiePage));
                 Raise(nameof(IsRunPage));
+                Raise(nameof(IsBuilderPage));
                 Raise(nameof(IsScanPage));
             }
         }
@@ -99,6 +102,19 @@ namespace CfxSetup.ViewModels
             {
                 Page = Run;
                 Run.Open(mine);
+            }
+        }
+
+        public bool IsBuilderPage
+        {
+            get => Page == Builder;
+            set
+            {
+                if (!value || Page == Builder)
+                    return;
+                Page = Builder;
+                if (Builder.Windows.Count == 0)
+                    Builder.RefreshCommand.Execute();
             }
         }
 
