@@ -1,0 +1,193 @@
+using CfxSetup.Core;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+
+namespace CfxSetup.Tests;
+
+public class CoreTests
+{
+    private static readonly SieConfig Sie = TestData.Sie(("L01", "192.0.2.10"), ("L02", "192.0.2.11"));
+
+    private static string[] Codes(ConfigItem item, params ConfigItem[] others) =>
+        ConfigBatch.Validate(item, others.Prepend(item).ToList()).Select(i => i.Code).ToArray();
+
+    [Theory]
+    [InlineData("amqp://HOST000001:30100", "HOST000001", 30100)]
+    [InlineData("amqp://192.0.2.10:30031", "192.0.2.10", 30031)]
+    public void Endpoint_解析主機與埠號(string text, string host, int port)
+    {
+        var endpoint = AmqpEndpoint.Parse(text)!;
+        Assert.Equal((host, port), (endpoint.Host, endpoint.Port));
+        Assert.Equal(text, endpoint.ToString());
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("HOST:30100")]
+    [InlineData("http://HOST:30100")]
+    [InlineData("amqp://HOST")]
+    [InlineData("amqp://HOST:0")]
+    [InlineData("amqp://HOST:65536")]
+    [InlineData("amqp://HOST:30100/path")]
+    [InlineData("amqp://HOST:30100\n")]
+    [InlineData("amqp://HO ST:30100")]
+    public void Endpoint_拒絕錯誤格式(string? text) => Assert.Null(AmqpEndpoint.Parse(text));
+
+    [Theory]
+    [InlineData("Auto Coating machine", MachineTypes.RtmCoating)]
+    [InlineData("auto insertion machine ", MachineTypes.AutoInsertion)]
+    [InlineData("Auto 3D Soldering AOI Machine", MachineTypes.Aoi3D)]
+    [InlineData("Auto Burn-in Machine", null)]
+    public void 依alias判斷機台類型(string alias, string? expected) => Assert.Equal(expected, MachineTypes.FromAlias(alias));
+
+    [Fact]
+    public void 正常檔案沒有任何問題()
+    {
+        var item = TestData.Item(Sie);
+        Assert.Empty(Codes(item));
+        Assert.Equal("OT00000001", item.Device.EquipmentId);
+        Assert.Equal("192.0.2.10", item.Sie!.SieIp);
+    }
+
+    [Fact]
+    public void 輸出只多出cfxSetup_其他值與順序不變()
+    {
+        string source = TestData.Json();
+        var text = DeviceFile.Parse("/in/a.json", source).ToJson(MachineTypes.RtmCoating, new AmqpEndpoint("192.0.2.10", 30031));
+
+        var settings = new JsonSerializerSettings { DateParseHandling = DateParseHandling.None, FloatParseHandling = FloatParseHandling.Decimal };
+        var before = JsonConvert.DeserializeObject<JObject>(source, settings)!;
+        var after = JsonConvert.DeserializeObject<JObject>(text, settings)!;
+        Assert.Equal(before.Properties().Select(p => p.Name).Append("cfxSetup"), after.Properties().Select(p => p.Name));
+        Assert.Equal("amqp://192.0.2.10:30031", (string?)after["cfxSetup"]!["sieRemoteUrl"]);
+        Assert.Equal("RTM_COATING", (string?)after["cfxSetup"]!["machineType"]);
+        Assert.Contains("\"ratio\": 1.10", text);
+        Assert.Contains("ภาษาไทย", text);
+        after.Remove("cfxSetup");
+        Assert.Equal(before.ToString(), after.ToString());
+    }
+
+    [Fact]
+    public void 重新產生時取代舊的cfxSetup()
+    {
+        string first = DeviceFile.Parse("/a.json", TestData.Json()).ToJson("AOI_3D", new AmqpEndpoint("192.0.2.1", 1));
+        string second = DeviceFile.Parse("/a.json", first).ToJson("RTM_COATING", new AmqpEndpoint("192.0.2.2", 2));
+        Assert.DoesNotContain("AOI_3D", second);
+        Assert.Single(JObject.Parse(second).Properties(), p => p.Name == "cfxSetup");
+    }
+
+    [Fact]
+    public void 檢查_各種錯誤()
+    {
+        Assert.Equal(new[] { "E-103" }, Codes(TestData.Item(Sie, name: "CFX.X00.OT99999999")));
+        Assert.Equal(new[] { "E-105" }, Codes(TestData.Item(Sie, uri: "HOST:30100")));
+        Assert.Equal(new[] { "E-106" }, Codes(TestData.Item(Sie, alias: "Auto Burn-in Machine")));
+        Assert.Equal(new[] { "E-107" }, Codes(TestData.Item(Sie, line: "L99")));
+        var renamed = new ConfigItem(DeviceFile.Parse("/in/other.json", TestData.Json()), Sie);
+        Assert.Equal(new[] { "E-104" }, Codes(renamed));
+    }
+
+    [Fact]
+    public void 檢查_選擇不同線體只是警告()
+    {
+        var item = TestData.Item(Sie);
+        item.Sie = Sie.Find("L02");
+        var issue = Assert.Single(ConfigBatch.Validate(item, new[] { item }));
+        Assert.Equal((Severity.Warning, "W-201"), (issue.Severity, issue.Code));
+    }
+
+    [Fact]
+    public void 檢查_整批重複()
+    {
+        var a = TestData.Item(Sie, "OT00000001", host: "HOSTA");
+        Assert.Equal(new[] { "E-108" }, Codes(a, TestData.Item(Sie, "OT00000001", host: "HOSTB")));
+        Assert.Equal(new[] { "E-109" }, Codes(a, TestData.Item(Sie, "OT00000002", host: "hosta")));
+        Assert.Empty(Codes(a, TestData.Item(Sie, "OT00000002", host: "HOSTB")));
+    }
+
+    [Theory]
+    [InlineData("not json", "E-101")]
+    [InlineData("[]", "E-101")]
+    [InlineData("{} trailing", "E-101")]
+    [InlineData("{\"a\":1,\"a\":2}", "E-101")]
+    [InlineData("{}", "E-102")]
+    public void 讀檔失敗會說明原因(string text, string code) =>
+        Assert.Equal(code, Assert.Throws<CfxFileException>(() => DeviceFile.Parse("/a.json", text)).Issue.Code);
+
+    [Fact]
+    public void 任何一台有錯誤就完全不輸出()
+    {
+        using var folder = new TempFolder();
+        var batch = new[] { TestData.Item(Sie), TestData.Item(Sie, "OT00000002", line: "L99") };
+        Assert.Throws<CfxFileException>(() => ConfigBatch.Write(batch, Sie, folder.Path));
+        Assert.Empty(Directory.GetFiles(folder.Path));
+    }
+
+    [Fact]
+    public void 不可輸出到原始資料夾()
+    {
+        using var folder = new TempFolder();
+        string text = TestData.Json();
+        string path = folder.Write("CFX.X00.OT00000001.json", text);
+        var batch = new[] { new ConfigItem(DeviceFile.Load(path), Sie) };
+        var ex = Assert.Throws<CfxFileException>(() => ConfigBatch.Write(batch, Sie, folder.Path + "/"));
+        Assert.Equal("E-110", ex.Issue.Code);
+        Assert.Equal(text, File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void Sie_存檔後可讀回相同內容()
+    {
+        using var folder = new TempFolder();
+        Sie.Save(folder.File("s.json"));
+        var loaded = SieConfig.Load(folder.File("s.json"));
+        Assert.Equal((Sie.Site, Sie.Port), (loaded.Site, loaded.Port));
+        Assert.Equal(Sie.Lines.Select(l => l.ToString()), loaded.Lines.Select(l => l.ToString()));
+    }
+
+    [Theory]
+    [InlineData("""{"schemaVersion":2,"lines":[{"line":"L1","sieIp":"192.0.2.1"}]}""", "schemaVersion")]
+    [InlineData("""{"schemaVersion":1,"lines":[]}""", "lines")]
+    [InlineData("""{"schemaVersion":1,"defaultPort":70000,"lines":[{"line":"L1","sieIp":"192.0.2.1"}]}""", "defaultPort")]
+    [InlineData("""{"schemaVersion":1,"lines":[{"line":"","sieIp":"192.0.2.1"}]}""", "lines[0].line")]
+    [InlineData("""{"schemaVersion":1,"lines":[{"line":"L1","sieIp":"192.0.2"}]}""", "lines[0].sieIp")]
+    [InlineData("""{"schemaVersion":1,"lines":[{"line":"L1","sieIp":"192.0.2.1"},{"line":"l1","sieIp":"192.0.2.2"}]}""", "lines[1].line = l1")]
+    [InlineData("""{"schemaVersion":1,"lines":["L1"]}""", "lines[0].line")]
+    public void Sie_指出錯誤位置(string text, string where)
+    {
+        var issue = Assert.Throws<CfxFileException>(() => SieConfig.Parse(text, "s.json")).Issue;
+        Assert.Equal(("E-111", where), (issue.Code, issue.Args[1]));
+    }
+
+    [Theory]
+    [InlineData("192.0.2.1", true)]
+    [InlineData("10.1", false)]
+    [InlineData("192.0.2.256", false)]
+    [InlineData("192.0.2.01", false)]
+    [InlineData("::1", false)]
+    public void Ip格式(string ip, bool valid) => Assert.Equal(valid, SieConfig.IsValidIp(ip));
+
+    [Fact]
+    public void Sie_合併_新增變更保留()
+    {
+        var current = TestData.Sie(("L01", "192.0.2.1"), ("L02", "192.0.2.2"), ("L03", "192.0.2.3"));
+        var incoming = TestData.Sie(("L02", "192.0.2.2"), ("L03", "192.0.2.33"), ("L04", "192.0.2.4"));
+        var changes = SieMerge.Preview(current, incoming);
+        Assert.Equal(new[] { "Update L03", "Add L04", "Keep L01" }, changes.Select(c => $"{c.Kind} {c.Line}"));
+
+        var all = SieMerge.Apply(current, incoming, changes);
+        Assert.Equal(new[] { "L01  192.0.2.1", "L02  192.0.2.2", "L03  192.0.2.33", "L04  192.0.2.4" }, all.Lines.Select(l => l.ToString()));
+
+        var addOnly = SieMerge.Apply(current, incoming, changes.Where(c => c.Kind == SieChangeKind.Add));
+        Assert.Equal("192.0.2.3", addOnly.Find("L03")!.SieIp);
+    }
+
+    [Fact]
+    public void 範例檔可以直接使用()
+    {
+        string samples = Path.Combine(AppContext.BaseDirectory, "samples");
+        var sie = SieConfig.Load(Path.Combine(samples, "sie_config.sample.json"));
+        Assert.Empty(Codes(new ConfigItem(DeviceFile.Load(Path.Combine(samples, "CFX.X00.OT00000001.json")), sie)));
+    }
+}

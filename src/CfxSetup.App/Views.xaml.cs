@@ -1,0 +1,36 @@
+using System.Windows;
+using System.Windows.Controls;
+
+namespace CfxSetup.App
+{
+    // 畫面只負責顯示，所有邏輯都在 ViewModel
+    public partial class MainWindow : Window
+    {
+        public MainWindow() => InitializeComponent();
+    }
+
+    public partial class GenerateView : UserControl
+    {
+        public GenerateView() => InitializeComponent();
+    }
+
+    public partial class SieLinesView : UserControl
+    {
+        public SieLinesView() => InitializeComponent();
+    }
+
+    /// <summary>讓 DataGrid 欄位標題等不在視覺樹中的元素，也能取得 DataContext。</summary>
+    public sealed class BindingProxy : Freezable
+    {
+        public static readonly DependencyProperty DataProperty =
+            DependencyProperty.Register(nameof(Data), typeof(object), typeof(BindingProxy));
+
+        public object Data
+        {
+            get => GetValue(DataProperty);
+            set => SetValue(DataProperty, value);
+        }
+
+        protected override Freezable CreateInstanceCore() => new BindingProxy();
+    }
+}

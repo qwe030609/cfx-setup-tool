@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>netstandard2.0</TargetFramework></PropertyGroup>
+  <ItemGroup><ProjectReference Include="..\CfxSetup.Core\CfxSetup.Core.csproj" /></ItemGroup>
+</Project>

@@ -1,0 +1,217 @@
+using System.Reflection;
+using System.Text.RegularExpressions;
+using CfxSetup.Core;
+using CfxSetup.ViewModels;
+using Newtonsoft.Json;
+
+namespace CfxSetup.Tests;
+
+public class ViewModelTests : IDisposable
+{
+    private readonly TempFolder _in = new();
+    private readonly TempFolder _out = new();
+    private readonly FakeDialogs _dialogs = new();
+    private readonly Localizer _loc = TestData.Loc();
+    private readonly SieStore _store;
+    private readonly GenerateViewModel _generate;
+    private readonly SieLinesViewModel _sie;
+
+    public ViewModelTests()
+    {
+        _store = new SieStore(_out.File("sie_config.json"));
+        _store.Update(TestData.Sie(("L01", "192.0.2.10"), ("L02", "192.0.2.11")));
+        _generate = new GenerateViewModel(_store, _dialogs, _loc) { OutputFolder = _out.File("result") };
+        _sie = new SieLinesViewModel(_store, _dialogs, _loc);
+    }
+
+    public void Dispose()
+    {
+        _in.Dispose();
+        _out.Dispose();
+    }
+
+    private string Device(string id, string line = "L01", string alias = "Auto Coating machine") =>
+        _in.Write($"CFX.X00.{id}.json", TestData.Json(id, line, alias));
+
+    [Fact]
+    public void 批次產生()
+    {
+        _dialogs.Files.AddRange(new[] { Device("OT00000001"), Device("OT00000002", "L02", "Auto Insertion Machine") });
+        _generate.AddCommand.Execute();
+        Assert.True(_generate.GenerateCommand.CanExecute());
+        _generate.GenerateCommand.Execute();
+
+        Assert.Empty(_dialogs.Errors);
+        Assert.Single(_dialogs.Infos);
+        Assert.Contains("amqp://192.0.2.11:30031", File.ReadAllText(_out.File("result/CFX.X00.OT00000002.json")));
+        Assert.Equal(2, Directory.GetFiles(_out.File("result")).Length);   // 沒有殘留暫存檔
+    }
+
+    [Fact]
+    public void 有錯誤時停用並說明原因_修正後恢復()
+    {
+        Assert.NotEqual("", _generate.BlockReason);
+        _generate.AddFiles(new[] { Device("OT00000001", "L99") });
+        Assert.False(_generate.GenerateCommand.CanExecute());
+        Assert.Contains("1", _generate.BlockReason);
+
+        _generate.Rows[0].Sie = _store.Current.Find("L02");
+        Assert.True(_generate.GenerateCommand.CanExecute());
+        Assert.True(_generate.Rows[0].HasWarning);
+        Assert.Equal("", _generate.BlockReason);
+    }
+
+    [Fact]
+    public void 警告需確認_取消就不輸出()
+    {
+        _generate.AddFiles(new[] { Device("OT00000001") });
+        _generate.Rows[0].Sie = _store.Current.Find("L02");
+        _dialogs.Answer = false;
+        _generate.GenerateCommand.Execute();
+        Assert.Single(_dialogs.Confirms);
+        Assert.False(Directory.Exists(_out.File("result")));
+    }
+
+    [Fact]
+    public void 覆蓋既有檔案需確認()
+    {
+        _generate.AddFiles(new[] { Device("OT00000001") });
+        _generate.GenerateCommand.Execute();
+        string path = _out.File("result/CFX.X00.OT00000001.json");
+        File.WriteAllText(path, "keep");
+        _dialogs.Answer = false;
+        _generate.GenerateCommand.Execute();
+        Assert.Equal("keep", File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void 壞檔不影響其他檔案_同一檔案不重複加入()
+    {
+        string good = Device("OT00000001");
+        _generate.AddFiles(new[] { _in.Write("bad.json", "oops"), good, good });
+        Assert.Single(_generate.Rows);
+        Assert.Contains("E-101", Assert.Single(_dialogs.Errors));
+    }
+
+    [Fact]
+    public void 移除重複檔案後錯誤消失()
+    {
+        using var other = new TempFolder();
+        _generate.AddFiles(new[] { Device("OT00000001"), other.Write("CFX.X00.OT00000001.json", TestData.Json()) });
+        Assert.Equal(2, _generate.ErrorCount);
+        _generate.Selected = _generate.Rows[1];
+        _generate.RemoveCommand.Execute();
+        Assert.Equal(0, _generate.ErrorCount);
+    }
+
+    [Fact]
+    public void 更新SIE後_清單自動帶入新線體與新IP()
+    {
+        _generate.AddFiles(new[] { Device("OT00000001"), Device("OT00000002", "L09") });
+        Assert.Equal(1, _generate.ErrorCount);
+        // 模擬 WPF：下拉清單來源改變時會把選取項目寫回 null
+        _generate.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(GenerateViewModel.SieOptions))
+                foreach (var row in _generate.Rows) row.Sie = null;
+        };
+        _store.Update(TestData.Sie(("L01", "192.0.2.77"), ("L09", "192.0.2.9")));
+        Assert.Equal(0, _generate.ErrorCount);
+        Assert.Equal("amqp://192.0.2.77:30031", _generate.Rows[0].SieUrl);
+        Assert.Equal("L09", _generate.Rows[1].Sie!.Line);
+    }
+
+    [Fact]
+    public void 匯入SIE_預覽後才套用_並備份舊檔()
+    {
+        TestData.Sie(("L01", "192.0.2.99"), ("L03", "192.0.2.12")).Save(_in.File("new.json"));
+        _dialogs.Files.Add(_in.File("new.json"));
+        _sie.ImportCommand.Execute();
+        Assert.True(_sie.IsPreviewing);
+        Assert.Equal("192.0.2.10", _store.Current.Find("L01")!.SieIp);
+
+        _sie.Changes.Single(c => c.Line == "L01").IsSelected = false;
+        _sie.ApplyCommand.Execute();
+        Assert.False(_sie.IsPreviewing);
+        Assert.Equal(new[] { "L01  192.0.2.10", "L02  192.0.2.11", "L03  192.0.2.12" }, _sie.Lines.Select(l => l.ToString()));
+        Assert.NotEmpty(Directory.GetFiles(_out.Path, "sie_config.*.bak.json"));
+
+        var reloaded = new SieStore(_out.File("sie_config.json"));
+        reloaded.Load();
+        Assert.Equal(3, reloaded.Current.Lines.Count);
+    }
+
+    [Fact]
+    public void 匯入相同內容_提示已是最新()
+    {
+        _store.Current.Save(_in.File("same.json"));
+        _dialogs.Files.Add(_in.File("same.json"));
+        _sie.ImportCommand.Execute();
+        Assert.False(_sie.IsPreviewing);
+        Assert.Single(_dialogs.Infos);
+    }
+
+    [Fact]
+    public void 只有埠號改變時也會預覽並提醒()
+    {
+        new SieConfig("SITE-A", 40000, _store.Current.Lines).Save(_in.File("port.json"));
+        _dialogs.Files.Add(_in.File("port.json"));
+        _sie.ImportCommand.Execute();
+        Assert.Contains("40000", _sie.PortNote);
+        _sie.ApplyCommand.Execute();
+        Assert.Equal(40000, _store.Current.Port);
+    }
+
+    [Fact]
+    public void 手動修改線體()
+    {
+        _sie.NewLine = "L05";
+        _sie.NewIp = "192.0.2";
+        _sie.SaveLineCommand.Execute();
+        Assert.Single(_dialogs.Errors);
+
+        _sie.NewIp = "192.0.2.5";
+        _sie.SaveLineCommand.Execute();
+        Assert.Equal("192.0.2.5", _store.Current.Find("L05")!.SieIp);
+        Assert.Empty(_dialogs.Confirms);
+
+        _dialogs.Answer = false;
+        _sie.NewLine = "L05";
+        _sie.NewIp = "192.0.2.6";
+        _sie.SaveLineCommand.Execute();
+        Assert.Single(_dialogs.Confirms);
+        Assert.Equal("192.0.2.5", _store.Current.Find("L05")!.SieIp);
+    }
+
+    [Fact]
+    public void 切換語言_已顯示的訊息一起更新()
+    {
+        _generate.AddFiles(new[] { Device("OT00000001") });
+        Assert.Equal("✓ 可輸出", _generate.Rows[0].StatusText);
+        _loc.Language = "en";
+        Assert.Equal("✓ Ready", _generate.Rows[0].StatusText);
+    }
+
+    [Fact]
+    public void 語言檔_鍵值與參數一致_且涵蓋所有錯誤代碼與畫面()
+    {
+        string folder = Path.Combine(AppContext.BaseDirectory, "lang");
+        Dictionary<string, string> Read(string name) =>
+            JsonConvert.DeserializeObject<Dictionary<string, string>>(File.ReadAllText(Path.Combine(folder, name)))!;
+        var zh = Read("zh-TW.json");
+        var en = Read("en.json");
+        Assert.Equal(en.Keys.Order(), zh.Keys.Order());
+        static string Holes(string s) => string.Join(",", Regex.Matches(s, @"\{\d\}").Select(m => m.Value).Distinct().Order());
+        Assert.All(en, p => Assert.Equal(Holes(p.Value), Holes(zh[p.Key])));
+        Assert.All(typeof(IssueCodes).GetFields(BindingFlags.Public | BindingFlags.Static),
+            f => Assert.Contains((string)f.GetRawConstantValue()!, en.Keys));
+
+        string root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../src"));
+        var used = Directory.GetFiles(root, "*.*", SearchOption.AllDirectories)
+            .Where(f => (f.EndsWith(".xaml") || f.EndsWith(".cs")) && !f.Contains("/obj/") && !f.Contains("\\obj\\"))
+            .SelectMany(f => Regex.Matches(File.ReadAllText(f), @"Loc\[""?(\w+)""?\]|Loc\.Format\(""(\w+)""").Select(m => m.Groups[1].Value + m.Groups[2].Value))
+            .Where(k => k != "key").Distinct().ToList();
+        Assert.True(used.Count > 20);
+        Assert.All(used, k => Assert.Contains(k, en.Keys));
+    }
+}

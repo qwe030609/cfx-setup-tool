@@ -1,0 +1,53 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Windows;
+using CfxSetup.ViewModels;
+using Microsoft.Win32;
+using WinForms = System.Windows.Forms;
+
+namespace CfxSetup.App
+{
+    public sealed class WpfDialogs : IDialogs
+    {
+        private const string JsonFilter = "JSON (*.json)|*.json";
+        private readonly Localizer _loc;
+
+        public WpfDialogs(Localizer loc) => _loc = loc;
+
+        public IReadOnlyList<string> OpenJsonFiles()
+        {
+            var dialog = new OpenFileDialog { Filter = JsonFilter, Multiselect = true };
+            return dialog.ShowDialog() == true ? dialog.FileNames : Array.Empty<string>();
+        }
+
+        public string? OpenJsonFile()
+        {
+            var dialog = new OpenFileDialog { Filter = JsonFilter };
+            return dialog.ShowDialog() == true ? dialog.FileName : null;
+        }
+
+        public string? SaveJsonFile(string suggestedName)
+        {
+            var dialog = new SaveFileDialog { Filter = JsonFilter, FileName = suggestedName };
+            return dialog.ShowDialog() == true ? dialog.FileName : null;
+        }
+
+        public string? PickFolder(string current)
+        {
+            using var dialog = new WinForms.FolderBrowserDialog();
+            if (Directory.Exists(current))
+                dialog.SelectedPath = current;
+            return dialog.ShowDialog() == WinForms.DialogResult.OK ? dialog.SelectedPath : null;
+        }
+
+        public bool Confirm(string message) =>
+            Show(message, MessageBoxButton.OKCancel, MessageBoxImage.Warning) == MessageBoxResult.OK;
+
+        public void ShowError(string message) => Show(message, MessageBoxButton.OK, MessageBoxImage.Error);
+        public void ShowInfo(string message) => Show(message, MessageBoxButton.OK, MessageBoxImage.Information);
+
+        private MessageBoxResult Show(string message, MessageBoxButton buttons, MessageBoxImage image) =>
+            MessageBox.Show(message, _loc["app_title"], buttons, image);
+    }
+}

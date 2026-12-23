@@ -1,0 +1,38 @@
+{
+  "device": {
+    "id": "00000000-0000-0000-0000-000000000001",
+    "name": "CFX.X00.OT00000001",
+    "description": "範例資料，非真實設備",
+    "labels": [
+      "Device_Dev"
+    ],
+    "additionalProps": {
+      "alias": "Auto Coating machine",
+      "handle": "CFX.X00.OT00000001",
+      "ignore_line_calculate": "False",
+      "line_name": "L01",
+      "station_type": "CTP"
+    }
+  },
+  "syncConfig": {
+    "protocol": "CFX-ENDPOINT",
+    "isActive": true,
+    "cfxEndpoint": {
+      "handle": "CFX.X00.OT00000001",
+      "agentHandle": "",
+      "networkUri": "amqp://HOST000001:30100",
+      "credential": {
+        "username": "",
+        "password": ""
+      },
+      "eqpType": "",
+      "requestTargetAddress": ""
+    },
+    "label": "CFX-ENDPOINT"
+  },
+  "extractSchemes": [],
+  "lastSynchronized": 0,
+  "modified": 1700000000000,
+  "state": "Normal",
+  "logQuery": "{job=\"sample\"}"
+}

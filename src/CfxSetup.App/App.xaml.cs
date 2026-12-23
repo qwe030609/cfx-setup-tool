@@ -1,0 +1,64 @@
+using System;
+using System.IO;
+using System.Windows;
+using CfxSetup.Core;
+using CfxSetup.ViewModels;
+
+namespace CfxSetup.App
+{
+    public partial class App : Application
+    {
+        private static readonly string BaseFolder = AppDomain.CurrentDomain.BaseDirectory;
+        private static readonly string SettingsPath = Path.Combine(BaseFolder, "settings.json");
+
+        private AppSettings _settings = new AppSettings();
+        private MainViewModel? _main;
+
+        /// <summary>
+        /// 程式的組裝點：在這裡建立所有物件，再從建構子傳給需要的人（依賴注入）。
+        /// 其他類別都不自己 new 服務，所以測試時可以換成假的。
+        /// </summary>
+        protected override void OnStartup(StartupEventArgs e)
+        {
+            base.OnStartup(e);
+
+            _settings = AppSettings.Load(SettingsPath);
+            var loc = Localizer.Load(Path.Combine(BaseFolder, "lang"));
+            loc.Language = _settings.Language;
+
+            var dialogs = new WpfDialogs(loc);
+            var store = new SieStore(Path.Combine(BaseFolder, "sie_config.json"));
+            try
+            {
+                store.Load();
+            }
+            catch (CfxFileException ex)
+            {
+                dialogs.ShowError(loc.Format(ex.Issue));
+            }
+
+            var generate = new GenerateViewModel(store, dialogs, loc) { OutputFolder = _settings.OutputFolder };
+            _main = new MainViewModel(loc, generate, new SieLinesViewModel(store, dialogs, loc));
+            MainWindow = new MainWindow { DataContext = _main };
+            MainWindow.Show();
+        }
+
+        protected override void OnExit(ExitEventArgs e)
+        {
+            if (_main != null)
+            {
+                _settings.Language = _main.Loc.Language;
+                _settings.OutputFolder = _main.Generate.OutputFolder;
+                try
+                {
+                    _settings.Save(SettingsPath);
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                {
+                    // 偏好存不起來不影響已完成的工作，下次使用預設值
+                }
+            }
+            base.OnExit(e);
+        }
+    }
+}

@@ -1,0 +1,19 @@
+using System.Collections.Generic;
+
+namespace CfxSetup.ViewModels
+{
+    /// <summary>
+    /// 需要跳出視窗的操作。ViewModel 只依賴這個介面，由 WPF 提供實作；測試時則換成假的實作。
+    /// 使用者取消時回傳 null 或空清單。
+    /// </summary>
+    public interface IDialogs
+    {
+        IReadOnlyList<string> OpenJsonFiles();
+        string? OpenJsonFile();
+        string? SaveJsonFile(string suggestedName);
+        string? PickFolder(string current);
+        bool Confirm(string message);
+        void ShowError(string message);
+        void ShowInfo(string message);
+    }
+}

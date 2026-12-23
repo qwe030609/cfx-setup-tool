@@ -1,0 +1,47 @@
+<Window x:Class="CfxSetup.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{Binding Loc[app_title]}" Width="1100" Height="720" MinWidth="960" MinHeight="600"
+        FontFamily="Segoe UI, Microsoft JhengHei UI" FontSize="14" WindowStartupLocation="CenterScreen">
+  <Window.Resources>
+    <Style x:Key="Nav" TargetType="RadioButton">
+      <Setter Property="GroupName" Value="Nav" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RadioButton">
+            <Border x:Name="Box" Padding="12,9" Margin="8,2" CornerRadius="4" Background="Transparent">
+              <ContentPresenter />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Box" Property="Background" Value="#E6ECF3" />
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Box" Property="Background" Value="#D5E3F5" />
+              </Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Box" Property="Background" Value="{StaticResource Accent}" />
+                <Setter Property="Foreground" Value="White" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </Window.Resources>
+  <DockPanel>
+    <Border DockPanel.Dock="Left" Width="190" Background="#F6F8FA" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
+      <DockPanel Margin="0,14">
+        <StackPanel DockPanel.Dock="Bottom" Margin="16,0">
+          <TextBlock Text="{Binding Loc[language]}" Foreground="{StaticResource Muted}" Margin="0,0,0,4" />
+          <ComboBox ItemsSource="{Binding Languages}" DisplayMemberPath="Name" SelectedItem="{Binding Language}" />
+        </StackPanel>
+        <StackPanel>
+          <RadioButton Style="{StaticResource Nav}" Content="{Binding Loc[nav_generate]}" IsChecked="{Binding IsGeneratePage}" />
+          <RadioButton Style="{StaticResource Nav}" Content="{Binding Loc[nav_sie]}" IsChecked="{Binding IsSiePage}" />
+        </StackPanel>
+      </DockPanel>
+    </Border>
+    <ContentControl Content="{Binding Page}" Margin="22,18" Focusable="False" />
+  </DockPanel>
+</Window>

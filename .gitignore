@@ -1,0 +1,11 @@
+bin/
+obj/
+.vs/
+*.user
+TestResults/
+# 內部網路資訊不進版本控制
+sie_config.json
+sie_config.*.bak.json
+settings.json
+CFX.*.json
+!samples/*.json

@@ -1,0 +1,92 @@
+<UserControl x:Class="CfxSetup.App.GenerateView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <DockPanel>
+    <TextBlock DockPanel.Dock="Top" Style="{StaticResource PageTitle}" Text="{Binding Loc[generate_title]}" />
+    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,10">
+      <Button Style="{StaticResource PrimaryButton}" Content="{Binding Loc[generate_add]}" Command="{Binding AddCommand}" />
+      <Button Content="{Binding Loc[generate_remove]}" Command="{Binding RemoveCommand}" />
+      <TextBlock Text="{Binding FileCountText}" VerticalAlignment="Center" Foreground="{StaticResource Muted}" />
+    </StackPanel>
+
+    <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+      <TextBlock Text="{Binding Loc[generate_output]}" VerticalAlignment="Center" Margin="0,0,8,0" />
+      <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0"
+              Content="{Binding Loc[generate_run]}" Command="{Binding GenerateCommand}" />
+      <TextBlock DockPanel.Dock="Right" Text="{Binding BlockReason}" VerticalAlignment="Center" Foreground="#9C2222" Margin="8,0,0,0" />
+      <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="{Binding Loc[generate_browse]}" Command="{Binding BrowseCommand}" />
+      <TextBox Text="{Binding OutputFolder, UpdateSourceTrigger=LostFocus}" Padding="6" VerticalAlignment="Center" />
+    </DockPanel>
+
+    <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="4" Padding="12,8" Margin="0,10,0,0">
+      <Border.Style>
+        <Style TargetType="Border">
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding Selected}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </Border.Style>
+      <StackPanel>
+        <TextBlock>
+          <Bold><Run Text="{Binding Loc[generate_selected], Mode=OneWay}" /></Bold>
+          <Run Text="{Binding Selected.Handle, Mode=OneWay}" />
+        </TextBlock>
+        <TextBlock>
+          <Run Text="SIE remote URL" Foreground="{StaticResource Muted}" />
+          <Run Text="{Binding Selected.SieUrl, Mode=OneWay}" />
+        </TextBlock>
+        <TextBlock>
+          <Run Text="{Binding Loc[generate_local], Mode=OneWay}" Foreground="{StaticResource Muted}" />
+          <Run Text="{Binding Selected.NetworkUri, Mode=OneWay}" />
+        </TextBlock>
+        <TextBlock Text="{Binding Selected.StatusText}" TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+
+    <DataGrid ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}">
+      <!-- 欄位標題不在視覺樹中，無法直接綁定，所以透過 BindingProxy 取得 Loc -->
+      <DataGrid.Resources>
+        <local:BindingProxy xmlns:local="clr-namespace:CfxSetup.App" x:Key="Vm" Data="{Binding}" />
+      </DataGrid.Resources>
+      <DataGrid.Columns>
+        <DataGridTextColumn Header="{Binding Data.Loc[generate_col_equipment], Source={StaticResource Vm}}" Width="150" IsReadOnly="True"
+                            Binding="{Binding EquipmentId}" ElementStyle="{StaticResource Cell}" />
+        <DataGridTextColumn Header="{Binding Data.Loc[generate_col_line], Source={StaticResource Vm}}" Width="70" IsReadOnly="True"
+                            Binding="{Binding LineName}" ElementStyle="{StaticResource Cell}" />
+        <DataGridTemplateColumn Header="{Binding Data.Loc[generate_col_type], Source={StaticResource Vm}}" Width="170">
+          <DataGridTemplateColumn.CellTemplate>
+            <DataTemplate>
+              <ComboBox Margin="4,3" ItemsSource="{Binding Data.MachineTypeOptions, Source={StaticResource Vm}}"
+                        SelectedItem="{Binding MachineType, UpdateSourceTrigger=PropertyChanged}" />
+            </DataTemplate>
+          </DataGridTemplateColumn.CellTemplate>
+        </DataGridTemplateColumn>
+        <DataGridTemplateColumn Header="SIE" Width="190">
+          <DataGridTemplateColumn.CellTemplate>
+            <DataTemplate>
+              <ComboBox Margin="4,3" ItemsSource="{Binding Data.SieOptions, Source={StaticResource Vm}}"
+                        SelectedItem="{Binding Sie, UpdateSourceTrigger=PropertyChanged}" />
+            </DataTemplate>
+          </DataGridTemplateColumn.CellTemplate>
+        </DataGridTemplateColumn>
+        <DataGridTemplateColumn Header="{Binding Data.Loc[generate_col_check], Source={StaticResource Vm}}" Width="*">
+          <DataGridTemplateColumn.CellTemplate>
+            <DataTemplate>
+              <TextBlock Text="{Binding StatusText}" ToolTip="{Binding StatusText}">
+                <TextBlock.Style>
+                  <Style TargetType="TextBlock" BasedOn="{StaticResource Cell}">
+                    <Setter Property="Foreground" Value="#0B6119" />
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding HasWarning}" Value="True"><Setter Property="Foreground" Value="#7A5200" /></DataTrigger>
+                      <DataTrigger Binding="{Binding HasError}" Value="True"><Setter Property="Foreground" Value="#9C2222" /></DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </TextBlock.Style>
+              </TextBlock>
+            </DataTemplate>
+          </DataGridTemplateColumn.CellTemplate>
+        </DataGridTemplateColumn>
+      </DataGrid.Columns>
+    </DataGrid>
+  </DockPanel>
+</UserControl>

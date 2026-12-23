@@ -1,0 +1,67 @@
+<UserControl x:Class="CfxSetup.App.SieLinesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:CfxSetup.App">
+  <UserControl.Resources>
+    <BooleanToVisibilityConverter x:Key="Visible" />
+    <local:BindingProxy x:Key="Vm" Data="{Binding}" />
+  </UserControl.Resources>
+  <DockPanel>
+    <TextBlock DockPanel.Dock="Top" Style="{StaticResource PageTitle}" Text="{Binding Loc[sie_title]}" />
+    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,10">
+      <TextBlock Text="{Binding Loc[sie_search]}" VerticalAlignment="Center" Margin="0,0,8,0" />
+      <TextBox Width="160" Padding="6" Margin="0,0,14,0" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" />
+      <Button Style="{StaticResource PrimaryButton}" Content="{Binding Loc[sie_import]}" Command="{Binding ImportCommand}" />
+      <Button Content="{Binding Loc[sie_export]}" Command="{Binding ExportCommand}" />
+    </StackPanel>
+
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,12,0,0">
+      <TextBlock Text="{Binding Loc[sie_edit]}" VerticalAlignment="Center" Margin="0,0,12,0" FontWeight="SemiBold" />
+      <TextBlock Text="{Binding Loc[sie_col_line]}" VerticalAlignment="Center" Margin="0,0,6,0" />
+      <TextBox Width="90" Padding="6" Margin="0,0,12,0" Text="{Binding NewLine, UpdateSourceTrigger=PropertyChanged}" />
+      <TextBlock Text="SIE IP" VerticalAlignment="Center" Margin="0,0,6,0" />
+      <TextBox Width="150" Padding="6" Margin="0,0,12,0" Text="{Binding NewIp, UpdateSourceTrigger=PropertyChanged}" />
+      <Button Content="{Binding Loc[sie_save]}" Command="{Binding SaveLineCommand}" />
+    </StackPanel>
+    <TextBlock DockPanel.Dock="Bottom" Text="{Binding Summary}" Foreground="{StaticResource Muted}" Margin="0,8,0,0" />
+
+    <Border DockPanel.Dock="Right" Width="500" Margin="16,0,0,0" Padding="14" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="4"
+            Visibility="{Binding IsPreviewing, Converter={StaticResource Visible}}">
+      <DockPanel>
+        <TextBlock DockPanel.Dock="Top" Text="{Binding Loc[sie_preview]}" FontWeight="Bold" Margin="0,0,0,8" />
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0" LastChildFill="False">
+          <Button Content="{Binding Loc[sie_cancel]}" Command="{Binding CancelCommand}" />
+          <Button DockPanel.Dock="Right" Margin="0" Style="{StaticResource PrimaryButton}" Content="{Binding Loc[sie_apply]}" Command="{Binding ApplyCommand}" />
+        </DockPanel>
+        <TextBlock DockPanel.Dock="Bottom" Text="{Binding PortNote}" Foreground="#7A5200" TextWrapping="Wrap" Margin="0,8,0,0" />
+        <DataGrid ItemsSource="{Binding Changes}">
+          <DataGrid.Columns>
+            <DataGridTemplateColumn Width="34">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <CheckBox HorizontalAlignment="Center" VerticalAlignment="Center" IsEnabled="{Binding CanSelect}"
+                            IsChecked="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" />
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTextColumn Header="{Binding Data.Loc[sie_col_line], Source={StaticResource Vm}}" Width="70" IsReadOnly="True"
+                                Binding="{Binding Line}" ElementStyle="{StaticResource Cell}" />
+            <DataGridTextColumn Header="{Binding Data.Loc[sie_col_current], Source={StaticResource Vm}}" Width="*" IsReadOnly="True"
+                                Binding="{Binding CurrentIp}" ElementStyle="{StaticResource Cell}" />
+            <DataGridTextColumn Header="{Binding Data.Loc[sie_col_new], Source={StaticResource Vm}}" Width="*" IsReadOnly="True"
+                                Binding="{Binding NewIp, Mode=OneWay}" ElementStyle="{StaticResource Cell}" />
+            <DataGridTextColumn Header="{Binding Data.Loc[sie_col_action], Source={StaticResource Vm}}" Width="70" IsReadOnly="True"
+                                Binding="{Binding KindText, Mode=OneWay}" ElementStyle="{StaticResource Cell}" />
+          </DataGrid.Columns>
+        </DataGrid>
+      </DockPanel>
+    </Border>
+
+    <DataGrid ItemsSource="{Binding Lines}" IsReadOnly="True">
+      <DataGrid.Columns>
+        <DataGridTextColumn Header="{Binding Data.Loc[sie_col_line], Source={StaticResource Vm}}" Width="100" Binding="{Binding Line}" ElementStyle="{StaticResource Cell}" />
+        <DataGridTextColumn Header="SIE IP" Width="*" Binding="{Binding SieIp}" ElementStyle="{StaticResource Cell}" />
+      </DataGrid.Columns>
+    </DataGrid>
+  </DockPanel>
+</UserControl>

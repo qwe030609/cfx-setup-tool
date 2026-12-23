@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "site": "SITE-A",
+  "defaultPort": 30031,
+  "lines": [
+    { "line": "L01", "sieIp": "192.0.2.10" },
+    { "line": "L02", "sieIp": "192.0.2.11" },
+    { "line": "L03", "sieIp": "192.0.2.11" }
+  ]
+}
