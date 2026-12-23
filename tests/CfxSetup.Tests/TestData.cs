@@ -61,6 +61,7 @@ internal sealed class FakeDialogs : IDialogs
     public IReadOnlyList<string> OpenJsonFiles() => Files;
     public string? OpenJsonFile() => Files.FirstOrDefault();
     public string? SaveJsonFile(string suggestedName) => SavePath;
+    public string? SaveTextFile(string suggestedName) => SavePath;
     public string? PickFolder(string current) => null;
     public bool Confirm(string message) { Confirms.Add(message); return Answer; }
     public void ShowError(string message) => Errors.Add(message);

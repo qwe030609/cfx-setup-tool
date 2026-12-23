@@ -19,6 +19,11 @@ namespace CfxSetup.App
         public SieLinesView() => InitializeComponent();
     }
 
+    public partial class ScanView : UserControl
+    {
+        public ScanView() => InitializeComponent();
+    }
+
     /// <summary>讓 DataGrid 欄位標題等不在視覺樹中的元素，也能取得 DataContext。</summary>
     public sealed class BindingProxy : Freezable
     {

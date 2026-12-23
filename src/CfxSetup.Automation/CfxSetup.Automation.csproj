@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net46</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- 3.2.0 是最後一個支援 .NET 4.5 的版本；4.0 起需要 .NET 4.8 -->
+    <PackageReference Include="FlaUI.UIA3" Version="3.2.0" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <ProjectReference Include="..\CfxSetup.ViewModels\CfxSetup.ViewModels.csproj" />
+  </ItemGroup>
+</Project>

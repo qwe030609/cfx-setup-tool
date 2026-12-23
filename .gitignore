@@ -9,3 +9,4 @@ sie_config.*.bak.json
 settings.json
 CFX.*.json
 !samples/*.json
+scan*.txt

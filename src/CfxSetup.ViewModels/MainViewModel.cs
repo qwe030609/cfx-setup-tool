@@ -22,6 +22,7 @@ namespace CfxSetup.ViewModels
         public Localizer Loc { get; }
         public GenerateViewModel Generate { get; }
         public SieLinesViewModel SieLines { get; }
+        public ScanViewModel Scan { get; }
 
         /// <summary>T1B 模式支援的語言；語言名稱固定以該語言本身顯示。</summary>
         public IReadOnlyList<LanguageOption> Languages { get; } = new[]
@@ -30,11 +31,12 @@ namespace CfxSetup.ViewModels
             new LanguageOption("en", "English"),
         };
 
-        public MainViewModel(Localizer loc, GenerateViewModel generate, SieLinesViewModel sieLines)
+        public MainViewModel(Localizer loc, GenerateViewModel generate, SieLinesViewModel sieLines, ScanViewModel scan)
         {
             Loc = loc;
             Generate = generate;
             SieLines = sieLines;
+            Scan = scan;
             _page = generate;
         }
 
@@ -48,6 +50,7 @@ namespace CfxSetup.ViewModels
                     return;
                 Raise(nameof(IsGeneratePage));
                 Raise(nameof(IsSiePage));
+                Raise(nameof(IsScanPage));
             }
         }
 
@@ -61,6 +64,12 @@ namespace CfxSetup.ViewModels
         {
             get => Page == SieLines;
             set { if (value) Page = SieLines; }
+        }
+
+        public bool IsScanPage
+        {
+            get => Page == Scan;
+            set { if (value) Page = Scan; }
         }
 
         public LanguageOption Language

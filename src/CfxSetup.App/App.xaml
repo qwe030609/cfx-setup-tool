@@ -11,6 +11,7 @@
     <!-- 依 ViewModel 的型別選擇畫面 -->
     <DataTemplate DataType="{x:Type vm:GenerateViewModel}"><local:GenerateView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:SieLinesViewModel}"><local:SieLinesView /></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:ScanViewModel}"><local:ScanView /></DataTemplate>
 
     <Style TargetType="Button">
       <Setter Property="Padding" Value="14,6" />

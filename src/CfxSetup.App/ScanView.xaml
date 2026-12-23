@@ -1,0 +1,17 @@
+<UserControl x:Class="CfxSetup.App.ScanView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <DockPanel>
+    <TextBlock DockPanel.Dock="Top" Style="{StaticResource PageTitle}" Text="{Binding Loc[scan_title]}" />
+    <TextBlock DockPanel.Dock="Top" Text="{Binding Loc[scan_hint]}" TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,0,0,12" />
+    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+      <Button Content="{Binding Loc[scan_refresh]}" Command="{Binding RefreshCommand}" />
+      <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="{Binding Loc[scan_save]}" Command="{Binding SaveCommand}" />
+      <Button DockPanel.Dock="Right" Margin="8,0,0,0" Style="{StaticResource PrimaryButton}" Content="{Binding Loc[scan_run]}" Command="{Binding ScanCommand}" />
+      <ComboBox ItemsSource="{Binding Windows}" SelectedItem="{Binding Selected}" VerticalAlignment="Center" Padding="6" />
+    </DockPanel>
+    <TextBlock DockPanel.Dock="Bottom" Text="{Binding StatusText}" Foreground="{StaticResource Muted}" Margin="0,8,0,0" />
+    <TextBox Text="{Binding Result, Mode=OneWay}" IsReadOnly="True" FontFamily="Consolas" FontSize="12" Padding="8"
+             VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" />
+  </DockPanel>
+</UserControl>

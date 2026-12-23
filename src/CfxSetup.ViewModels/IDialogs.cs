@@ -11,6 +11,7 @@ namespace CfxSetup.ViewModels
         IReadOnlyList<string> OpenJsonFiles();
         string? OpenJsonFile();
         string? SaveJsonFile(string suggestedName);
+        string? SaveTextFile(string suggestedName);
         string? PickFolder(string current);
         bool Confirm(string message);
         void ShowError(string message);

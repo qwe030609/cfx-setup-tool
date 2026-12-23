@@ -27,9 +27,12 @@ namespace CfxSetup.App
             return dialog.ShowDialog() == true ? dialog.FileName : null;
         }
 
-        public string? SaveJsonFile(string suggestedName)
+        public string? SaveJsonFile(string suggestedName) => SaveFile(JsonFilter, suggestedName);
+        public string? SaveTextFile(string suggestedName) => SaveFile("Text (*.txt)|*.txt", suggestedName);
+
+        private static string? SaveFile(string filter, string suggestedName)
         {
-            var dialog = new SaveFileDialog { Filter = JsonFilter, FileName = suggestedName };
+            var dialog = new SaveFileDialog { Filter = filter, FileName = suggestedName };
             return dialog.ShowDialog() == true ? dialog.FileName : null;
         }
 

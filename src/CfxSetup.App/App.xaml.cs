@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Windows;
+using CfxSetup.Automation;
 using CfxSetup.Core;
 using CfxSetup.ViewModels;
 
@@ -38,7 +39,8 @@ namespace CfxSetup.App
             }
 
             var generate = new GenerateViewModel(store, dialogs, loc) { OutputFolder = _settings.OutputFolder };
-            _main = new MainViewModel(loc, generate, new SieLinesViewModel(store, dialogs, loc));
+            _main = new MainViewModel(loc, generate, new SieLinesViewModel(store, dialogs, loc),
+                new ScanViewModel(new FlaUiWindowScanner(), dialogs, loc));
             MainWindow = new MainWindow { DataContext = _main };
             MainWindow.Show();
         }

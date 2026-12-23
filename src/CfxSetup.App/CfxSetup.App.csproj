@@ -10,6 +10,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="..\CfxSetup.Automation\CfxSetup.Automation.csproj" />
     <ProjectReference Include="..\CfxSetup.ViewModels\CfxSetup.ViewModels.csproj" />
     <None Update="lang\*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
