@@ -16,6 +16,7 @@
       <TextBlock Text="{Binding Loc[sie_search]}" VerticalAlignment="Center" Margin="0,0,8,0" />
       <TextBox Width="160" Padding="6" Margin="0,0,14,0" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" />
       <Button Style="{StaticResource PrimaryButton}" Content="{Binding Loc[sie_import]}" Command="{Binding ImportCommand}" />
+      <Button Content="{Binding Loc[sie_add]}" Command="{Binding AddCommand}" Click="FocusLineBox" />
       <Button Content="{Binding Loc[sie_export]}" Command="{Binding ExportCommand}" />
       <TextBlock Text="{Binding Loc[sie_versions]}" VerticalAlignment="Center" Margin="14,0,8,0" />
       <ComboBox Width="250" Padding="8,6" VerticalAlignment="Center" ItemsSource="{Binding Versions}" SelectedItem="{Binding SelectedVersion}" />
@@ -26,11 +27,16 @@
     <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,12,0,0">
       <TextBlock Text="{Binding EditTitle}" VerticalAlignment="Center" Margin="0,0,12,0" FontWeight="SemiBold" />
       <TextBlock Text="{Binding Loc[sie_col_line]}" VerticalAlignment="Center" Margin="0,0,6,0" />
-      <TextBox Width="90" Padding="6" Margin="0,0,12,0" Text="{Binding NewLine, UpdateSourceTrigger=PropertyChanged}" />
+      <TextBox x:Name="LineBox" Width="90" Padding="6" Margin="0,0,12,0" Text="{Binding NewLine, UpdateSourceTrigger=PropertyChanged}">
+        <TextBox.InputBindings><KeyBinding Key="Enter" Command="{Binding SaveLineCommand}" /></TextBox.InputBindings>
+      </TextBox>
       <TextBlock Text="SIE IP" VerticalAlignment="Center" Margin="0,0,6,0" />
-      <TextBox Width="150" Padding="6" Margin="0,0,12,0" Text="{Binding NewIp, UpdateSourceTrigger=PropertyChanged}" />
-      <Button Content="{Binding Loc[sie_save]}" Command="{Binding SaveLineCommand}" />
-      <Button Content="{Binding Loc[sie_cancel]}" Command="{Binding CancelEditCommand}" />
+      <TextBox Width="150" Padding="6" Margin="0,0,12,0" Text="{Binding NewIp, UpdateSourceTrigger=PropertyChanged}">
+        <TextBox.InputBindings><KeyBinding Key="Enter" Command="{Binding SaveLineCommand}" /></TextBox.InputBindings>
+      </TextBox>
+      <Button Style="{StaticResource PrimaryButton}" Content="{Binding SaveText}" Command="{Binding SaveLineCommand}" />
+      <Button Content="{Binding Loc[sie_cancel_edit]}" Command="{Binding CancelEditCommand}"
+              Visibility="{Binding IsEditing, Converter={StaticResource Visible}}" />
     </StackPanel>
     <TextBlock DockPanel.Dock="Bottom" Text="{Binding Summary}" Foreground="{StaticResource Muted}" Margin="0,8,0,0" />
 
@@ -72,6 +78,7 @@
       </DataGrid.InputBindings>
       <DataGrid.ContextMenu>
         <ContextMenu>
+          <MenuItem Header="{Binding Data.Loc[sie_add], Source={StaticResource Vm}}" Command="{Binding Data.AddCommand, Source={StaticResource Vm}}" Click="FocusLineBox" />
           <MenuItem Header="{Binding Data.Loc[sie_menu_edit], Source={StaticResource Vm}}" Command="{Binding Data.EditCommand, Source={StaticResource Vm}}" />
           <Separator />
           <MenuItem Header="{Binding Data.Loc[sie_menu_copy_line], Source={StaticResource Vm}}" Command="{Binding Data.CopyLineCommand, Source={StaticResource Vm}}" />

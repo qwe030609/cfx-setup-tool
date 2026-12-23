@@ -176,6 +176,22 @@ public class ViewModelTests : IDisposable
     }
 
     [Fact]
+    public void 修改途中按新增_會離開修改模式()
+    {
+        Select("L01");
+        _sie.EditCommand.Execute();
+        string editText = _sie.SaveText;
+        _sie.AddCommand.Execute();
+        Assert.False(_sie.IsEditing);
+        Assert.NotEqual(editText, _sie.SaveText);
+        Assert.Equal(("", ""), (_sie.NewLine, _sie.NewIp));
+        _sie.NewLine = "L03";
+        _sie.NewIp = "192.0.2.13";
+        _sie.SaveLineCommand.Execute();
+        Assert.Equal(new[] { "L01  192.0.2.10", "L02  192.0.2.11", "L03  192.0.2.13" }, Lines);
+    }
+
+    [Fact]
     public void 改名撞到其他線體時不覆蓋()
     {
         Select("L01");

@@ -27,6 +27,7 @@ namespace CfxSetup.ViewModels
         public RelayCommand CancelCommand { get; }
         public RelayCommand ExportCommand { get; }
         public RelayCommand SaveLineCommand { get; }
+        public RelayCommand AddCommand { get; }
         public RelayCommand EditCommand { get; }
         public RelayCommand CancelEditCommand { get; }
         public RelayCommand DeleteCommand { get; }
@@ -45,6 +46,7 @@ namespace CfxSetup.ViewModels
             ExportCommand = new RelayCommand(Export, () => _store.Current.Lines.Count > 0);
             SaveLineCommand = new RelayCommand(SaveLine, () => NewLine.Trim().Length > 0 && NewIp.Trim().Length > 0);
 
+            AddCommand = new RelayCommand(EndEdit);   // 清空輸入框並離開修改模式
             EditCommand = new RelayCommand(BeginEdit, () => SelectedLine != null);
             CancelEditCommand = new RelayCommand(EndEdit, () => Editing != null);
             DeleteCommand = new RelayCommand(Delete, () => SelectedLine != null);
@@ -95,10 +97,14 @@ namespace CfxSetup.ViewModels
                 if (!Set(ref _editing, value))
                     return;
                 Raise(nameof(EditTitle));
+                Raise(nameof(SaveText));
+                Raise(nameof(IsEditing));
                 CancelEditCommand.Refresh();
             }
         }
 
+        public bool IsEditing => Editing != null;
+        public string SaveText => Loc[IsEditing ? "sie_save_edit" : "sie_save"];
         public string EditTitle => Editing == null ? Loc["sie_edit"] : Loc.Format("sie_editing", Editing.Line);
 
         public IReadOnlyList<SieVersionItem> Versions =>
@@ -296,6 +302,7 @@ namespace CfxSetup.ViewModels
             Raise(nameof(Summary));
             Raise(nameof(EmptyHint));
             Raise(nameof(EditTitle));
+            Raise(nameof(SaveText));
             Raise(nameof(Versions));
             ExportCommand.Refresh();
         }

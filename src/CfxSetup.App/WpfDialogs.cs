@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Windows;
+using System.Windows.Interop;
 using CfxSetup.ViewModels;
 using Microsoft.Win32;
 using WinForms = System.Windows.Forms;
@@ -48,11 +49,13 @@ namespace CfxSetup.App
         {
             try
             {
-                Clipboard.SetDataObject(text, copy: true);
+                var window = new WindowInteropHelper(Application.Current.MainWindow!).Handle;
+                string? usedBy = ClipboardText.Set(text, window);
+                if (usedBy != null)
+                    ShowError(_loc.Format("copy_busy", usedBy.Length > 0 ? usedBy : "?"));
             }
-            catch (System.Runtime.InteropServices.ExternalException ex)
+            catch (System.ComponentModel.Win32Exception ex)
             {
-                // 剪貼簿可能正被其他程式（例如遠端桌面）佔用
                 ShowError(ex.Message);
             }
         }

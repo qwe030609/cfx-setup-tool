@@ -1,6 +1,8 @@
+using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Threading;
 using CfxSetup.ViewModels;
 
 namespace CfxSetup.App
@@ -27,6 +29,10 @@ namespace CfxSetup.App
 
         // 表格預設只有左鍵會選取；右鍵選單要作用在滑鼠所在的那一列
         private void SelectRow(object sender, MouseButtonEventArgs e) => ((DataGridRow)sender).IsSelected = true;
+
+        // 右鍵選單關閉時會把焦點還給表格，所以等它關閉後再移動
+        private void FocusLineBox(object sender, RoutedEventArgs e) =>
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() => LineBox.Focus()));
 
         private void EditRow(object sender, MouseButtonEventArgs e)
         {
