@@ -22,9 +22,30 @@
       <ComboBox Width="250" Padding="8,6" VerticalAlignment="Center" ItemsSource="{Binding Versions}" SelectedItem="{Binding SelectedVersion}" />
     </StackPanel>
 
+    <Border DockPanel.Dock="Top" BorderThickness="1" CornerRadius="4" Padding="12,7" Margin="0,0,0,10">
+      <Border.Style>
+        <Style TargetType="Border">
+          <Setter Property="Background" Value="#FFFAF0" />
+          <Setter Property="BorderBrush" Value="#ECD49C" />
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding IsLocked}" Value="True">
+              <Setter Property="Background" Value="#EFF8F0" />
+              <Setter Property="BorderBrush" Value="#B4DBBA" />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </Border.Style>
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="{Binding Loc[sie_publish]}" Command="{Binding PublishCommand}"
+                Visibility="{Binding IsDraft, Converter={StaticResource Visible}}" />
+        <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="{Binding Loc[sie_unlock]}" Command="{Binding UnlockCommand}"
+                Visibility="{Binding IsLocked, Converter={StaticResource Visible}}" />
+        <TextBlock Text="{Binding StatusText}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+      </DockPanel>
+    </Border>
     <TextBlock DockPanel.Dock="Top" Text="{Binding EmptyHint}" TextWrapping="Wrap" Foreground="#9C2222" Margin="0,0,0,8" />
 
-    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,12,0,0">
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,12,0,0" IsEnabled="{Binding IsDraft}">
       <TextBlock Text="{Binding EditTitle}" VerticalAlignment="Center" Margin="0,0,12,0" FontWeight="SemiBold" />
       <TextBlock Text="{Binding Loc[sie_col_line]}" VerticalAlignment="Center" Margin="0,0,6,0" />
       <TextBox x:Name="LineBox" Width="90" Padding="6" Margin="0,0,12,0" Text="{Binding NewLine, UpdateSourceTrigger=PropertyChanged}">

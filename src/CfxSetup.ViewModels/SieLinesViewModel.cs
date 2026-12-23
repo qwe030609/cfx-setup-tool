@@ -11,6 +11,7 @@ namespace CfxSetup.ViewModels
     {
         private readonly SieStore _store;
         private readonly IDialogs _dialogs;
+        private readonly string _user;
         private SieConfig? _incoming;
         private string _search = "";
         private string _newLine = "";
@@ -27,6 +28,8 @@ namespace CfxSetup.ViewModels
         public RelayCommand CancelCommand { get; }
         public RelayCommand ExportCommand { get; }
         public RelayCommand SaveLineCommand { get; }
+        public RelayCommand PublishCommand { get; }
+        public RelayCommand UnlockCommand { get; }
         public RelayCommand AddCommand { get; }
         public RelayCommand EditCommand { get; }
         public RelayCommand CancelEditCommand { get; }
@@ -35,8 +38,9 @@ namespace CfxSetup.ViewModels
         public RelayCommand CopyIpCommand { get; }
         public RelayCommand CopyBothCommand { get; }
 
-        public SieLinesViewModel(SieStore store, IDialogs dialogs, Localizer loc)
+        public SieLinesViewModel(SieStore store, IDialogs dialogs, Localizer loc, string user = "")
         {
+            _user = user;
             _store = store;
             _dialogs = dialogs;
             Loc = loc;
@@ -44,12 +48,14 @@ namespace CfxSetup.ViewModels
             ApplyCommand = new RelayCommand(Apply, () => IsPreviewing);
             CancelCommand = new RelayCommand(ClosePreview, () => IsPreviewing);
             ExportCommand = new RelayCommand(Export, () => _store.Current.Lines.Count > 0);
-            SaveLineCommand = new RelayCommand(SaveLine, () => NewLine.Trim().Length > 0 && NewIp.Trim().Length > 0);
+            PublishCommand = new RelayCommand(Publish, () => !IsLocked && _store.Current.Lines.Count > 0);
+            UnlockCommand = new RelayCommand(Unlock, () => IsLocked);
+            SaveLineCommand = new RelayCommand(SaveLine, () => !IsLocked && NewLine.Trim().Length > 0 && NewIp.Trim().Length > 0);
 
-            AddCommand = new RelayCommand(EndEdit);   // 清空輸入框並離開修改模式
-            EditCommand = new RelayCommand(BeginEdit, () => SelectedLine != null);
+            AddCommand = new RelayCommand(EndEdit, () => !IsLocked);   // 清空輸入框並離開修改模式
+            EditCommand = new RelayCommand(BeginEdit, () => !IsLocked && SelectedLine != null);
             CancelEditCommand = new RelayCommand(EndEdit, () => Editing != null);
-            DeleteCommand = new RelayCommand(Delete, () => SelectedLine != null);
+            DeleteCommand = new RelayCommand(Delete, () => !IsLocked && SelectedLine != null);
             CopyLineCommand = new RelayCommand(() => _dialogs.Copy(SelectedLine!.Line), () => SelectedLine != null);
             CopyIpCommand = new RelayCommand(() => _dialogs.Copy(SelectedLine!.SieIp), () => SelectedLine != null);
             CopyBothCommand = new RelayCommand(() => _dialogs.Copy(SelectedLine!.Line + "\t" + SelectedLine.SieIp), () => SelectedLine != null);
@@ -65,6 +71,16 @@ namespace CfxSetup.ViewModels
         public IReadOnlyList<SieLine> Lines => _store.Current.Lines
             .Where(l => l.Line.IndexOf(Search, StringComparison.OrdinalIgnoreCase) >= 0 || l.SieIp.Contains(Search))
             .ToList();
+
+        public bool IsLocked => _store.IsLocked;
+        public bool IsDraft => !IsLocked;
+
+        public string StatusText => _store.Current switch
+        {
+            { Release: { } r } => "🔒 " + Loc.Format("sie_released", r.Name, r.Time.ToString("yyyy-MM-dd HH:mm"), r.By),
+            { BasedOn: { } n } => Loc.Format("sie_draft_from", "R" + n),
+            _ => Loc["sie_draft"],
+        };
 
         public string Summary => Loc.Format("sie_summary", _store.Current.Lines.Count, _store.Current.Port);
         /// <summary>清單是空的時，說明檔案應該放在哪裡。</summary>
@@ -108,7 +124,9 @@ namespace CfxSetup.ViewModels
         public string EditTitle => Editing == null ? Loc["sie_edit"] : Loc.Format("sie_editing", Editing.Line);
 
         public IReadOnlyList<SieVersionItem> Versions =>
-            _store.GetVersions().Select(v => new SieVersionItem(v, Loc)).ToList();
+            _store.GetReleases().Select(r => new SieVersionItem(r, r.Release!.Time, Loc))
+                .Concat(IsLocked ? Enumerable.Empty<SieVersionItem>() : _store.GetVersions().Select(v => new SieVersionItem(v.Config, v.Time, Loc)))
+                .ToList();
 
         /// <summary>選擇舊版本後先顯示差異，按「還原」才套用。</summary>
         public SieVersionItem? SelectedVersion
@@ -117,7 +135,7 @@ namespace CfxSetup.ViewModels
             set
             {
                 if (Set(ref _selectedVersion, value) && value != null)
-                    PreviewVersion(value.Version);
+                    PreviewReplace(value.Config);
             }
         }
 
@@ -163,6 +181,16 @@ namespace CfxSetup.ViewModels
             Try(() =>
             {
                 var incoming = SieConfig.Load(path);
+                if (incoming.IsTampered)
+                    throw new CfxFileException(IssueCodes.ReleaseTampered, Path.GetFileName(path));
+                if (incoming.Release != null)
+                {
+                    PreviewReplace(incoming);   // 發佈版整份採用，內容才會和其他人一致
+                    return;
+                }
+                if (_store.IsLocked)
+                    throw new CfxFileException(IssueCodes.SieLocked, _store.Current.Release!.Name);
+
                 var changes = SieMerge.Preview(_store.Current, incoming);
                 if (changes.All(c => c.Kind == SieChangeKind.Keep) && incoming.Port == _store.Current.Port)
                 {
@@ -174,6 +202,30 @@ namespace CfxSetup.ViewModels
                 _incoming = incoming;
                 Changes = changes.Select(c => new SieChangeRow(c, Loc)).ToList();
                 RaisePreview();
+            });
+        }
+
+        private void Publish()
+        {
+            string name = "R" + _store.NextVersion;
+            if (!_dialogs.Confirm(Loc.Format("sie_confirm_release", name, _store.Current.Lines.Count)))
+                return;
+            Try(() =>
+            {
+                _store.Release(_user);
+                EndEdit();
+                ClosePreview();
+            });
+        }
+
+        private void Unlock()
+        {
+            if (!_dialogs.Confirm(Loc.Format("sie_confirm_unlock", _store.Current.Release!.Name)))
+                return;
+            Try(() =>
+            {
+                _store.Unlock();
+                ClosePreview();
             });
         }
 
@@ -197,7 +249,7 @@ namespace CfxSetup.ViewModels
 
         private void Export()
         {
-            string? path = _dialogs.SaveJsonFile("sie_config.json");
+            string? path = _dialogs.SaveJsonFile(_store.Current.Release == null ? "sie_config.json" : $"sie_config_{_store.Current.Release.Name}.json");
             if (path != null)
                 Try(() => _store.Current.Save(path));
         }
@@ -265,16 +317,17 @@ namespace CfxSetup.ViewModels
             });
         }
 
-        private void PreviewVersion(SieVersion version)
+        private void PreviewReplace(SieConfig target)
         {
-            var changes = SieMerge.Diff(_store.Current, version.Config);
-            if (changes.Count == 0 && version.Config.Port == _store.Current.Port)
+            var current = _store.Current;
+            var changes = SieMerge.Diff(current, target);
+            if (changes.Count == 0 && target.Port == current.Port && target.Release?.Version == current.Release?.Version)
             {
                 ClosePreview();
                 _dialogs.ShowInfo(Loc["sie_version_same"]);
                 return;
             }
-            _incoming = version.Config;
+            _incoming = target;
             IsRestoring = true;
             Changes = changes.Select(c => new SieChangeRow(c, Loc, canChoose: false)).ToList();
             RaisePreview();
@@ -301,6 +354,11 @@ namespace CfxSetup.ViewModels
             Raise(nameof(Lines));
             Raise(nameof(Summary));
             Raise(nameof(EmptyHint));
+            Raise(nameof(IsLocked));
+            Raise(nameof(IsDraft));
+            Raise(nameof(StatusText));
+            foreach (var command in new[] { PublishCommand, UnlockCommand, AddCommand, EditCommand, DeleteCommand, SaveLineCommand })
+                command.Refresh();
             Raise(nameof(EditTitle));
             Raise(nameof(SaveText));
             Raise(nameof(Versions));
@@ -323,13 +381,14 @@ namespace CfxSetup.ViewModels
 
     public sealed class SieVersionItem
     {
-        public SieVersion Version { get; }
+        public SieConfig Config { get; }
         private readonly string _text;
 
-        public SieVersionItem(SieVersion version, Localizer loc)
+        public SieVersionItem(SieConfig config, DateTime time, Localizer loc)
         {
-            Version = version;
-            _text = loc.Format("sie_version", version.Time.ToString("yyyy-MM-dd HH:mm:ss"), version.Config.Lines.Count);
+            Config = config;
+            _text = (config.Release == null ? "" : "🔒 " + config.Release.Name + "　")
+                + loc.Format("sie_version", time.ToString("yyyy-MM-dd HH:mm:ss"), config.Lines.Count);
         }
 
         public override string ToString() => _text;

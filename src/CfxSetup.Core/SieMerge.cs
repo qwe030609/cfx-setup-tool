@@ -51,7 +51,7 @@ namespace CfxSetup.Core
         /// <summary>套用選取的項目。埠號與廠區名稱採用新檔案的內容。</summary>
         public static SieConfig Apply(SieConfig current, SieConfig incoming, IEnumerable<SieChange> selected)
         {
-            var result = new SieConfig(incoming.Site.Length > 0 ? incoming.Site : current.Site, incoming.Port, current.Lines);
+            var result = current.Draft(site: incoming.Site.Length > 0 ? incoming.Site : current.Site, port: incoming.Port);
             foreach (var change in selected.Where(c => c.Kind != SieChangeKind.Keep))
                 result = result.With(new SieLine(change.Line, change.NewIp!));
             return result;

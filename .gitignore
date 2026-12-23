@@ -14,3 +14,5 @@ scan*.txt
 recipes/
 logs/
 configs/
+sie_releases/
+sie_config_R*.json

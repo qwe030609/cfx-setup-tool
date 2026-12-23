@@ -92,9 +92,65 @@ namespace CfxSetup.ViewModels
         private string BackupPath(DateTime time) =>
             Path.ChangeExtension(_path, time.ToString(StampFormat, CultureInfo.InvariantCulture) + ".bak.json");
 
+        public bool IsLocked => Current.Release != null;
+
+        /// <summary>所有發佈過或匯入過的發佈版，最新的在前面。內容被改過的不列出。</summary>
+        public IReadOnlyList<SieConfig> GetReleases()
+        {
+            var releases = new List<SieConfig>();
+            if (Directory.Exists(ReleaseFolder))
+            {
+                foreach (string file in Directory.GetFiles(ReleaseFolder, "*.json"))
+                {
+                    try
+                    {
+                        var config = SieConfig.Load(file);
+                        if (config.Release != null)
+                            releases.Add(config);
+                    }
+                    catch (Exception ex) when (ex is CfxFileException || ex is IOException || ex is UnauthorizedAccessException)
+                    {
+                        // 損毀的檔案無法使用，不影響其他版本
+                    }
+                }
+            }
+            return releases.OrderByDescending(r => r.Release!.Version).ThenByDescending(r => r.Release!.Time).ToList();
+        }
+
+        public int NextVersion =>
+            GetReleases().Select(r => r.Release!.Version).Concat(new[] { Current.Release?.Version ?? 0, Current.BasedOn ?? 0 }).Max() + 1;
+
+        /// <summary>將目前的草稿發佈為下一版並鎖定。</summary>
+        public void Release(string by)
+        {
+            if (IsLocked)
+                throw new CfxFileException(IssueCodes.SieLocked, Current.Release!.Name);
+            var now = DateTime.Now;
+            var time = new DateTime(now.Year, now.Month, now.Day, now.Hour, now.Minute, now.Second);
+            Write(Current.AsRelease(new SieRelease(NextVersion, time, by)), backup: false);
+        }
+
+        /// <summary>解除鎖定，成為可修改的草稿。發佈版本身仍完整保留。</summary>
+        public void Unlock() => Write(Current.Draft(), backup: false);
+
+        /// <summary>變更清單。鎖定時只能換成另一個發佈版，不能直接修改。</summary>
         public void Update(SieConfig config)
         {
-            if (File.Exists(_path))
+            if (IsLocked && config.Release == null)
+                throw new CfxFileException(IssueCodes.SieLocked, Current.Release!.Name);
+            // 發佈版另有永久保存的檔案，不佔用自動備份的名額
+            Write(config, backup: !IsLocked);
+        }
+
+        private void Write(SieConfig config, bool backup)
+        {
+            if (config.Release != null)
+            {
+                // 檔名含檢查碼：兩人各自發佈了相同編號時，兩份都會保留
+                Directory.CreateDirectory(ReleaseFolder);
+                config.Save(Path.Combine(ReleaseFolder, $"sie_config.{config.Release.Name}.{config.Checksum().Substring(0, 8)}.json"));
+            }
+            if (backup && File.Exists(_path))
             {
                 // 時間相同時往後推，確保不會蓋掉另一個版本
                 var time = DateTime.Now;
@@ -107,5 +163,7 @@ namespace CfxSetup.ViewModels
             Current = config;
             Changed?.Invoke(this, EventArgs.Empty);
         }
+
+        private string ReleaseFolder => Path.Combine(Path.GetDirectoryName(Path.GetFullPath(_path))!, "sie_releases");
     }
 }

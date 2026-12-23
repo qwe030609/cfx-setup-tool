@@ -266,6 +266,94 @@ public class ViewModelTests : IDisposable
     }
 
     [Fact]
+    public void 發佈後鎖定_不能修改刪除或合併匯入()
+    {
+        _sie.PublishCommand.Execute();
+        Assert.True(_sie.IsLocked);
+        Assert.Contains("R1", _sie.StatusText);
+        Select("L01");
+        _sie.NewLine = "L09";
+        _sie.NewIp = "192.0.2.9";
+        Assert.All(new[] { _sie.AddCommand, _sie.EditCommand, _sie.DeleteCommand, _sie.SaveLineCommand, _sie.PublishCommand }, c => Assert.False(c.CanExecute()));
+        Assert.True(_sie.CopyIpCommand.CanExecute());
+
+        TestData.Sie(("L07", "192.0.2.7")).Save(_in.File("draft.json"));
+        _dialogs.Files.Add(_in.File("draft.json"));
+        _sie.ImportCommand.Execute();
+        Assert.Contains("E-114", Assert.Single(_dialogs.Errors));
+        Assert.Throws<CfxFileException>(() => _store.Update(TestData.Sie(("L07", "192.0.2.7"))));
+        Assert.Equal(2, Lines.Length);
+    }
+
+    [Fact]
+    public void 解除鎖定修改後發佈為下一版_可切回舊版()
+    {
+        _sie.PublishCommand.Execute();
+        _sie.UnlockCommand.Execute();
+        Assert.Contains("R1", _sie.StatusText);
+        for (int i = 1; i <= 6; i++)   // 多次修改會清掉舊的自動備份，但不影響發佈版
+            _store.Update(_store.Current.With(new SieLine("L01", "192.0.2.10" + i)));
+        _sie.PublishCommand.Execute();
+        Assert.Equal(new[] { 2, 1 }, _store.GetReleases().Select(r => r.Release!.Version));
+        Assert.Equal(2, _sie.Versions.Count);   // 鎖定時只列出發佈版
+
+        _sie.SelectedVersion = _sie.Versions[1];
+        _sie.ApplyCommand.Execute();
+        Assert.Equal("192.0.2.10", _store.Current.Find("L01")!.SieIp);
+        Assert.Equal(1, _store.Current.Release!.Version);
+
+        var reloaded = new SieStore(_out.File("sie_config.json"));
+        reloaded.Load();
+        Assert.True(reloaded.IsLocked);
+        _sie.UnlockCommand.Execute();
+        Assert.Equal(3, _store.NextVersion);   // 不重複使用已發佈過的編號
+    }
+
+    [Fact]
+    public void 匯入發佈版_整份採用並鎖定_即使目前已鎖定()
+    {
+        _sie.PublishCommand.Execute();
+        var released = TestData.Sie(("L01", "192.0.2.10"), ("L08", "192.0.2.8")).AsRelease(new SieRelease(5, new DateTime(2026, 1, 2, 3, 4, 5), "me"));
+        released.Save(_in.File("r5.json"));
+        _dialogs.Files.Add(_in.File("r5.json"));
+        _sie.ImportCommand.Execute();
+        Assert.Equal(new[] { SieChangeKind.Add, SieChangeKind.Remove }, _sie.Changes.Select(c => c.Change.Kind));
+        _sie.ApplyCommand.Execute();
+        Assert.Empty(_dialogs.Errors);
+        Assert.Equal(new[] { "L01  192.0.2.10", "L08  192.0.2.8" }, Lines);
+        Assert.Equal((5, "me"), (_store.Current.Release!.Version, _store.Current.Release.By));
+        Assert.Equal(released.Checksum(), _store.Current.Checksum());
+    }
+
+    [Fact]
+    public void 發佈後手動改檔案會被發現()
+    {
+        _sie.PublishCommand.Execute();
+        string path = _out.File("sie_config.json");
+        string changed = File.ReadAllText(path).Replace("192.0.2.11", "192.0.2.99");
+        File.WriteAllText(path, changed);
+        var reloaded = new SieStore(path);
+        reloaded.Load();
+        Assert.True(reloaded.Current.IsTampered);
+        Assert.False(reloaded.IsLocked);
+        Assert.Equal(1, reloaded.Current.BasedOn);
+
+        _dialogs.Files.Add(_in.Write("bad.json", changed));
+        _sie.ImportCommand.Execute();
+        Assert.Contains("E-113", Assert.Single(_dialogs.Errors));
+        Assert.False(_sie.IsPreviewing);
+    }
+
+    [Fact]
+    public void 只調整排版或順序不算修改()
+    {
+        _sie.PublishCommand.Execute();
+        var json = Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(_out.File("sie_config.json")));
+        json["lines"] = new Newtonsoft.Json.Linq.JArray(json["lines"]!.Reverse());
+        Assert.NotNull(SieConfig.Parse(json.ToString(Formatting.None), "x.json").Release);
+    }
+
+    [Fact]
     public void 取消還原預覽_清單不變()
     {
         Select("L01");

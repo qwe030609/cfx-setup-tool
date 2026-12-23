@@ -37,6 +37,8 @@ namespace CfxSetup.App
             try
             {
                 store.Load();
+                if (store.Current.IsTampered)
+                    dialogs.ShowError(loc.Format(Issue.Error(IssueCodes.ReleaseTampered, "sie_config.json")));
             }
             catch (CfxFileException ex)
             {
@@ -51,7 +53,7 @@ namespace CfxSetup.App
             var recipes = new RecipeStore(Path.Combine(BaseFolder, "recipes"));
             var connector = new FlaUiConnector();
             var scanner = new FlaUiWindowScanner();
-            _main = new MainViewModel(loc, generate, new SieLinesViewModel(store, dialogs, loc),
+            _main = new MainViewModel(loc, generate, new SieLinesViewModel(store, dialogs, loc, Environment.UserName + "@" + Environment.MachineName),
                 new RunViewModel(recipes, connector, dialogs, loc,
                     LocalNames, Path.Combine(BaseFolder, "logs")),
                 new BuilderViewModel(scanner, connector, recipes, dialogs, loc),
