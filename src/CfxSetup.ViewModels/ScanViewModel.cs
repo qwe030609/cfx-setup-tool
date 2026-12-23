@@ -11,16 +11,23 @@ namespace CfxSetup.ViewModels
     {
         public IntPtr Handle { get; }
         public string Title { get; }
+        public string AutomationId { get; }
         public string ProcessName { get; }
 
-        public WindowInfo(IntPtr handle, string title, string processName)
+        public WindowInfo(IntPtr handle, string title, string automationId, string processName)
         {
             Handle = handle;
             Title = title;
+            AutomationId = automationId;
             ProcessName = processName;
         }
 
-        public override string ToString() => $"{Title}  ({ProcessName})";
+        /// <summary>有些機台程式的主視窗沒有標題，這時改用 AutomationId 辨識。</summary>
+        public override string ToString()
+        {
+            string name = Title.Trim().Length > 0 ? Title : AutomationId.Length > 0 ? "[" + AutomationId + "]" : "[-]";
+            return $"{name}  ({ProcessName})";
+        }
     }
 
     /// <summary>讀取其他程式的視窗內容。只讀取，不點擊也不輸入。</summary>

@@ -8,7 +8,7 @@ public class ScanTests
     private sealed class FakeScanner : IWindowScanner
     {
         public Exception? Failure { get; set; }
-        public IReadOnlyList<WindowInfo> GetWindows() => new[] { new WindowInfo((IntPtr)1, "Form_Sample", "Sample") };
+        public IReadOnlyList<WindowInfo> GetWindows() => new[] { new WindowInfo((IntPtr)1, "Form_Sample", "Form_Sample", "Sample") };
         public ElementInfo Scan(WindowInfo window) => Failure != null ? throw Failure : Tree();
     }
 
@@ -39,6 +39,13 @@ public class ScanTests
             "  CheckBox Name=\"IsConnected\" Toggle=\"On\" [disabled]",
         }, lines);
     }
+
+    [Theory]
+    [InlineData("Title", "Form_main", "Title  (App)")]
+    [InlineData(" ", "Form_main", "[Form_main]  (App)")]
+    [InlineData("", "", "[-]  (App)")]
+    public void 沒有標題的視窗仍可辨識(string title, string id, string expected) =>
+        Assert.Equal(expected, new WindowInfo((IntPtr)1, title, id, "App").ToString());
 
     [Fact]
     public async Task 選擇視窗後掃描並儲存()

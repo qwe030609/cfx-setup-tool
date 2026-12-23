@@ -69,7 +69,13 @@ namespace CfxSetup.ViewModels
         public bool IsScanPage
         {
             get => Page == Scan;
-            set { if (value) Page = Scan; }
+            set
+            {
+                if (!value || Page == Scan)
+                    return;
+                Page = Scan;
+                Scan.RefreshCommand.Execute();   // 進入頁面時就列出目前的視窗
+            }
         }
 
         public LanguageOption Language

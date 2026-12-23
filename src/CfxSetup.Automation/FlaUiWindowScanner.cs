@@ -20,13 +20,14 @@ namespace CfxSetup.Automation
             int self = Process.GetCurrentProcess().Id;
             using var automation = new UIA3Automation();
             return automation.GetDesktop().FindAllChildren()
-                .Where(e => e.Properties.ProcessId.ValueOrDefault != self)
+                .Where(e => e.Properties.ProcessId.ValueOrDefault != self && IsVisible(e))
                 .Select(e => new WindowInfo(
                     e.Properties.NativeWindowHandle.ValueOrDefault,
                     e.Properties.Name.ValueOrDefault ?? "",
+                    e.Properties.AutomationId.ValueOrDefault ?? "",
                     ProcessName(e.Properties.ProcessId.ValueOrDefault)))
-                .Where(w => w.Handle != IntPtr.Zero && w.Title.Trim().Length > 0)
-                .OrderBy(w => w.Title, StringComparer.CurrentCultureIgnoreCase)
+                .Where(w => w.Handle != IntPtr.Zero)
+                .OrderBy(w => w.ProcessName, StringComparer.CurrentCultureIgnoreCase)
                 .ToList();
         }
 
@@ -72,6 +73,13 @@ namespace CfxSetup.Automation
                 }
             }
             return info;
+        }
+
+        /// <summary>只排除沒有大小的隱藏視窗；沒有標題的視窗要保留。</summary>
+        private static bool IsVisible(AutomationElement element)
+        {
+            var bounds = element.Properties.BoundingRectangle.ValueOrDefault;
+            return bounds.Width > 0 && bounds.Height > 0;
         }
 
         private static string Format(System.Drawing.Rectangle r) => $"{r.Left},{r.Top},{r.Width}x{r.Height}";
