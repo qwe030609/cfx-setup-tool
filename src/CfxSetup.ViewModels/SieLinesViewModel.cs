@@ -49,6 +49,8 @@ namespace CfxSetup.ViewModels
             .ToList();
 
         public string Summary => Loc.Format("sie_summary", _store.Current.Lines.Count, _store.Current.Port);
+        /// <summary>清單是空的時，說明檔案應該放在哪裡。</summary>
+        public string EmptyHint => _store.Current.Lines.Count > 0 ? "" : Loc.Format("sie_empty", _store.FilePath);
         public bool IsPreviewing => _incoming != null;
 
         /// <summary>新檔案的埠號不同時提醒，因為它會影響所有線體。</summary>
@@ -169,6 +171,7 @@ namespace CfxSetup.ViewModels
         {
             Raise(nameof(Lines));
             Raise(nameof(Summary));
+            Raise(nameof(EmptyHint));
             ExportCommand.Refresh();
         }
 

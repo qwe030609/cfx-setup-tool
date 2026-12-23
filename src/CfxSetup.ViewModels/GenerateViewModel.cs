@@ -83,7 +83,8 @@ namespace CfxSetup.ViewModels
 
         /// <summary>說明「產生」按鈕為什麼不能按。</summary>
         public string BlockReason =>
-            Rows.Count == 0 ? Loc["generate_need_files"]
+            SieOptions.Count == 0 ? Loc["generate_need_sie"]
+            : Rows.Count == 0 ? Loc["generate_need_files"]
             : ErrorCount > 0 ? Loc.Format("generate_has_errors", ErrorCount)
             : OutputFolder.Length == 0 ? Loc["generate_need_folder"]
             : "";

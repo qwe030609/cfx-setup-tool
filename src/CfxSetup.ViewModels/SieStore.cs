@@ -12,6 +12,8 @@ namespace CfxSetup.ViewModels
         public SieConfig Current { get; private set; } = SieConfig.Empty;
         public event EventHandler? Changed;
 
+        public string FilePath => _path;
+
         public SieStore(string path) => _path = path;
 
         /// <summary>檔案不存在時使用空清單。</summary>

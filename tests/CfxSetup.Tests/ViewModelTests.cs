@@ -144,6 +144,17 @@ public class ViewModelTests : IDisposable
     }
 
     [Fact]
+    public void 沒有SIE清單時說明檔案位置()
+    {
+        var store = new SieStore(_out.File("missing.json"));
+        store.Load();
+        var sie = new SieLinesViewModel(store, _dialogs, _loc);
+        Assert.Contains(_out.File("missing.json"), sie.EmptyHint);
+        Assert.Contains("SIE", new GenerateViewModel(store, _dialogs, _loc).BlockReason);
+        Assert.Equal("", _sie.EmptyHint);
+    }
+
+    [Fact]
     public void 匯入相同內容_提示已是最新()
     {
         _store.Current.Save(_in.File("same.json"));

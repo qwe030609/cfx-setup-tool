@@ -98,6 +98,8 @@
   "generate_confirm_overwrite": "下列檔案已存在，要覆蓋嗎？",
   "generate_done": "已產生 {0} 個設定檔：\n{1}",
   "generate_go_run": "{0} 是這台電腦的設定檔，要現在前往執行設定嗎？",
+  "sie_empty": "清單是空的，因為找不到這個檔案：\n{0}\n請按「匯入 SIE config」選擇清單，或把 sie_config.json 複製到該位置後重開工具。",
+  "generate_need_sie": "SIE 清單是空的，請先到「SIE 線體清單」匯入",
   "sie_title": "SIE 線體清單",
   "sie_search": "搜尋線體或 IP",
   "sie_import": "匯入 SIE config",

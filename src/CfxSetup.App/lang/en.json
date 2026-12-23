@@ -98,6 +98,8 @@
   "generate_confirm_overwrite": "These files already exist. Overwrite them?",
   "generate_done": "Generated {0} config file(s):\n{1}",
   "generate_go_run": "{0} is the config for this computer. Go to Run setup now?",
+  "sie_empty": "The list is empty because this file was not found:\n{0}\nClick \"Import SIE config\" to select a list, or copy sie_config.json there and reopen the tool.",
+  "generate_need_sie": "The SIE list is empty. Import it in \"SIE lines\" first.",
   "sie_title": "SIE lines",
   "sie_search": "Search line or IP",
   "sie_import": "Import SIE config",
