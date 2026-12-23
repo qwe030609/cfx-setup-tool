@@ -38,8 +38,9 @@ dotnet test
 
 每種機台一份，放在執行檔旁的 `recipes/`。格式見 `samples/recipe.sample.json`：
 
-- `mustBeChecked`：執行前必須已勾選，工具不會代為勾選
-- `fields`：要填寫的欄位，`value` 可用 `{handle}`、`{equipmentId}`、`{networkUri}`、`{localHost}`、`{localPort}`、`{sieUrl}`、`{sieHost}`、`{siePort}`
+- `fields`：要設定的欄位，依順序處理。`type` 為 `text`（預設）或 `checkBox`（值為 `On` 或 `Off`）。文字的`value` 可用 `{handle}`、`{equipmentId}`、`{networkUri}`、`{localHost}`、`{localPort}`、`{sieUrl}`、`{sieHost}`、`{siePort}`
+- `unlock`：欄位需要密碼時，數字鍵盤視窗的資訊。密碼以明文存放，請妥善保管 recipe；它不會出現在畫面或記錄
+- `window.open`：設定視窗沒開時，要從哪個選單開啟
 - `actions`：欄位全部核對正確後，依序執行的 `click`、`waitChecked`、`waitUnchecked`
 
 每次執行前會將原值備份到 `logs/`。

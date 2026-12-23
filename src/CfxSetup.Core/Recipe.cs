@@ -9,19 +9,43 @@ using Newtonsoft.Json.Serialization;
 
 namespace CfxSetup.Core
 {
-    /// <summary>要填寫的欄位。Value 可包含變數，例如 {equipmentId}。</summary>
+    public enum RecipeFieldType { Text, CheckBox }
+
+    /// <summary>
+    /// 要設定的欄位，依順序處理。文字欄位的 Value 可包含變數，例如 {equipmentId}；
+    /// 核取方塊的 Value 為 On 或 Off。
+    /// </summary>
     public sealed class RecipeField
     {
+        public const string On = "On";
+        public const string Off = "Off";
+
+        public RecipeFieldType Type { get; set; }
         [JsonProperty(Required = Required.Always)] public string Label { get; set; } = "";
         [JsonProperty(Required = Required.Always)] public string AutomationId { get; set; } = "";
         [JsonProperty(Required = Required.Always)] public string Value { get; set; } = "";
+
+        /// <summary>欄位需要先輸入密碼才能修改時使用；沒有變更時不會解鎖。</summary>
+        public RecipeUnlock? Unlock { get; set; }
     }
 
-    /// <summary>執行前必須已勾選的項目。工具只檢查，不代為勾選。</summary>
-    public sealed class RecipeCheck
+    /// <summary>點選欄位後出現的數字鍵盤視窗。密碼不可出現在畫面、記錄或錯誤訊息中。</summary>
+    public sealed class RecipeUnlock
     {
-        [JsonProperty(Required = Required.Always)] public string Label { get; set; } = "";
-        [JsonProperty(Required = Required.Always)] public string AutomationId { get; set; } = "";
+        [JsonProperty(Required = Required.Always)] public string WindowId { get; set; } = "";
+        [JsonProperty(Required = Required.Always)] public string Password { get; set; } = "";
+        [JsonProperty(Required = Required.Always)] public string EnterButton { get; set; } = "";
+        [JsonProperty(Required = Required.Always)] public string CancelButton { get; set; } = "";
+    }
+
+    /// <summary>設定視窗沒開時，從主視窗的選單開啟它。</summary>
+    public sealed class RecipeOpen
+    {
+        [JsonProperty(Required = Required.Always)] public string WindowId { get; set; } = "";
+        [JsonProperty(Required = Required.Always)] public string MenuId { get; set; } = "";
+
+        /// <summary>由上而下的選單名稱，前後空白不計。只以圖示顯示的項目名稱為空字串。</summary>
+        [JsonProperty(Required = Required.Always)] public List<string> Path { get; set; } = new List<string>();
     }
 
     public enum RecipeActionType { Click, WaitChecked, WaitUnchecked }
@@ -41,6 +65,7 @@ namespace CfxSetup.Core
     {
         [JsonProperty(Required = Required.Always)] public string AutomationId { get; set; } = "";
         [JsonProperty(Required = Required.Always)] public string Process { get; set; } = "";
+        public RecipeOpen? Open { get; set; }
     }
 
     /// <summary>一種機台的設定流程：填寫欄位並讀回核對後，才依序執行 Actions。</summary>
@@ -51,7 +76,6 @@ namespace CfxSetup.Core
         [JsonProperty(Required = Required.Always)] public RecipeWindow Window { get; set; } = new RecipeWindow();
         [JsonProperty(Required = Required.Always)] public List<RecipeField> Fields { get; set; } = new List<RecipeField>();
         [JsonProperty(Required = Required.Always)] public List<RecipeAction> Actions { get; set; } = new List<RecipeAction>();
-        public List<RecipeCheck> MustBeChecked { get; set; } = new List<RecipeCheck>();
         public bool RequiresRestart { get; set; }
 
         private static readonly JsonSerializerSettings Settings = new JsonSerializerSettings
@@ -82,6 +106,9 @@ namespace CfxSetup.Core
                 : recipe.Fields.Count == 0 ? "fields"
                 : recipe.Fields.Select(f => f.AutomationId).Distinct().Count() != recipe.Fields.Count ? "fields: duplicate automationId"
                 : recipe.AllIds().Any(string.IsNullOrWhiteSpace) ? "automationId"
+                : recipe.Fields.Any(f => f.Type == RecipeFieldType.CheckBox && f.Value != RecipeField.On && f.Value != RecipeField.Off) ? "checkBox value"
+                : recipe.Window.Open is { Path: { Count: 0 } } ? "open.path"
+                : recipe.Fields.Any(f => f.Unlock != null && !Regex.IsMatch(f.Unlock.Password, @"\A[0-9]+\z")) ? "unlock.password"
                 : recipe.Actions.Any(a => a.TimeoutMs < 0) ? "timeoutMs"
                 : recipe.Fields.SelectMany(f => Variables.Names(f.Value)).FirstOrDefault(v => !Variables.All.Contains(v)) is { } unknown ? "{" + unknown + "}"
                 : null;
@@ -93,8 +120,7 @@ namespace CfxSetup.Core
         private IEnumerable<string?> AllIds() =>
             new[] { Window.AutomationId, Window.Process }
                 .Concat(Fields.Select(f => f.AutomationId))
-                .Concat(Actions.Select(a => a.AutomationId))
-                .Concat(MustBeChecked.Select(c => c.AutomationId));
+                .Concat(Actions.Select(a => a.AutomationId));
     }
 
     /// <summary>recipe 中可使用的變數。</summary>

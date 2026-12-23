@@ -19,10 +19,21 @@ internal sealed class FakeMachine : IUiSession, IUiConnector
 
     public IUiSession Connect(RecipeWindow window) => this;
     public string GetValue(string id) => Values.TryGetValue(id, out var v) ? v : throw new CfxFileException(IssueCodes.ElementNotFound, id);
+    public bool PasswordWorks { get; set; } = true;
+    public void Unlock(string id, RecipeUnlock unlock)
+    {
+        Log.Add("unlock " + id);
+        if (!PasswordWorks) throw new CfxFileException(IssueCodes.UnlockFailed, id);
+    }
     public void SetValue(string id, string value)
     {
         Log.Add($"set {id}={value}");
         Values[id] = Distort?.Invoke(value) ?? value;
+    }
+    public void SetChecked(string id, bool value)
+    {
+        Log.Add($"check {id}={value}");
+        Enabled = value;
     }
     public bool IsChecked(string id) => id == "chkEnable" ? Enabled : Connected;
     public bool IsEnabled(string id) => id switch { "btnConnect" => !Connected, "btnDisconnect" => Connected, _ => true };
@@ -69,9 +80,9 @@ public class RunnerTests
     public void 比對只讀取不修改()
     {
         var diffs = Compare();
-        Assert.Equal(new[] { "ID:OLD>OT00000001", "Host:HOST000001>HOST000001", "SIE:192.0.2.9>192.0.2.10" },
+        Assert.Equal(new[] { "Enable:On>On", "ID:OLD>OT00000001", "Host:HOST000001>HOST000001", "SIE:192.0.2.9>192.0.2.10" },
             diffs.Select(d => $"{d.Label}:{d.Current}>{d.New}"));
-        Assert.Equal(new[] { true, false, true }, diffs.Select(d => d.Changed));
+        Assert.Equal(new[] { false, true, false, true }, diffs.Select(d => d.Changed));
         Assert.Empty(_machine.Log);
     }
 
@@ -81,7 +92,7 @@ public class RunnerTests
         var result = Run();
         Assert.Null(result.Error);
         Assert.True(result.ButtonsPressed);
-        Assert.Equal(new[] { "set txtId=OT00000001", "set txtSie=192.0.2.10", "click btnUpdate", "click btnDisconnect", "click btnConnect" }, _machine.Log);
+        Assert.Equal(new[] { "unlock txtId", "set txtId=OT00000001", "set txtSie=192.0.2.10", "click btnUpdate", "click btnDisconnect", "click btnConnect" }, _machine.Log);
         Assert.True(_machine.Connected);
     }
 
@@ -102,7 +113,7 @@ public class RunnerTests
         var result = Run();
         Assert.Equal("E-311", result.Error!.Code);
         Assert.False(result.ButtonsPressed);
-        Assert.Equal(new[] { "set txtId=OT00000001" }, _machine.Log);
+        Assert.Equal(new[] { "unlock txtId", "set txtId=OT00000001" }, _machine.Log);
     }
 
     [Fact]
@@ -148,10 +159,28 @@ public class RunnerTests
     }
 
     [Fact]
-    public void 必須勾選的項目未勾選_不能開始()
+    public void 未勾選的項目_第一步就勾選()
     {
         _machine.Enabled = false;
-        Assert.Equal("E-310", Assert.Throws<CfxFileException>(() => Compare()).Issue.Code);
+        Assert.Null(Run().Error);
+        Assert.Equal("check chkEnable=True", _machine.Log[0]);
+        Assert.True(_machine.Enabled);
+    }
+
+    [Fact]
+    public void 欄位沒有變更時不解鎖()
+    {
+        _machine.Values["txtId"] = "OT00000001";
+        Assert.Null(Run().Error);
+        Assert.DoesNotContain("unlock txtId", _machine.Log);
+    }
+
+    [Fact]
+    public void 解鎖失敗_不寫入也不按按鈕()
+    {
+        _machine.PasswordWorks = false;
+        Assert.Equal("E-319", Run().Error!.Code);
+        Assert.Equal(new[] { "unlock txtId" }, _machine.Log);
     }
 
     [Fact]
@@ -165,6 +194,9 @@ public class RunnerTests
     [InlineData("\"{equipmentId}\"", "\"{typo}\"")]
     [InlineData("\"automationId\": \"txtId\"", "\"automationID2\": \"txtId\"")]
     [InlineData("\"type\": \"click\"", "\"type\": \"clik\"")]
+    [InlineData("\"8642\"", "\"86a2\"")]
+    [InlineData("[\"Tool\", \"Setup\"]", "[]")]
+    [InlineData("\"On\"", "\"Yes\"")]
     [InlineData("AUTO_INSERTION", "OTHER")]
     [InlineData("\"txtHost\"", "\"txtId\"")]
     [InlineData("\"schemaVersion\": 1", "\"schemaVersion\": 2")]

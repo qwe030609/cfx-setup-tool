@@ -56,7 +56,6 @@ namespace CfxSetup.Core
         public const string ElementNotFound = "E-307";
         public const string MultipleElements = "E-308";
         public const string ElementDisabled = "E-309";
-        public const string MustBeChecked = "E-310";
         public const string ReadBackMismatch = "E-311";
         public const string UnexpectedWindow = "E-312";
         public const string WaitTimeout = "E-313";
@@ -65,6 +64,8 @@ namespace CfxSetup.Core
         public const string ValuesChanged = "E-316";
         public const string LogFailed = "E-317";
         public const string UiError = "E-318";
+        public const string UnlockFailed = "E-319";
+        public const string OpenFailed = "E-320";
         public const string LineDiffers = "W-201";
     }
 }

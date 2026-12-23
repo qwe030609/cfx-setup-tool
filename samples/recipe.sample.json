@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "machineType": "AUTO_INSERTION",
-  "window": { "automationId": "SampleForm", "process": "SampleApp" },
+  "window": { "automationId": "SampleForm", "process": "SampleApp",
+    "open": { "windowId": "MainForm", "menuId": "menuStrip1", "path": ["Tool", "Setup"] } },
   "requiresRestart": false,
-  "mustBeChecked": [
-    { "label": "Enable", "automationId": "chkEnable" }
-  ],
   "fields": [
-    { "label": "ID", "automationId": "txtId", "value": "{equipmentId}" },
+    { "type": "checkBox", "label": "Enable", "automationId": "chkEnable", "value": "On" },
+    { "label": "ID", "automationId": "txtId", "value": "{equipmentId}",
+      "unlock": { "windowId": "KeypadForm", "password": "8642", "enterButton": "Enter", "cancelButton": "Cancel" } },
     { "label": "Host", "automationId": "txtHost", "value": "{localHost}" },
     { "label": "SIE", "automationId": "txtSie", "value": "{sieHost}" }
   ],

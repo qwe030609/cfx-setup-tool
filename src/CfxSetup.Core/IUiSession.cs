@@ -10,8 +10,12 @@ namespace CfxSetup.Core
     public interface IUiSession : IDisposable
     {
         string GetValue(string automationId);
+
+        /// <summary>開啟欄位的密碼鍵盤並輸入密碼；完成後鍵盤必須已關閉，否則丟出 CfxFileException。</summary>
+        void Unlock(string automationId, RecipeUnlock unlock);
         void SetValue(string automationId, string value);
         bool IsChecked(string automationId);
+        void SetChecked(string automationId, bool value);
         bool IsEnabled(string automationId);
         void Click(string automationId);
 
@@ -21,7 +25,7 @@ namespace CfxSetup.Core
 
     public interface IUiConnector
     {
-        /// <summary>找不到視窗，或找到多個時，丟出 CfxFileException。</summary>
+        /// <summary>視窗沒開時依 window.Open 開啟。找不到視窗，或找到多個時，丟出 CfxFileException。</summary>
         IUiSession Connect(RecipeWindow window);
     }
 }

@@ -6,7 +6,7 @@
   "run_title": "Run setup",
   "run_open": "Select config file",
   "run_compare": "Compare again",
-  "run_no_file": "Select a JSON created by \"Generate config\". Open the setup window in the machine program first.",
+  "run_no_file": "Select a JSON created by \"Generate config\".",
   "run_col_field": "Field",
   "run_col_current": "Current value",
   "run_col_new": "New value",
@@ -24,6 +24,7 @@
   "run_wait_on": "Wait for {0} to be checked",
   "run_wait_off": "Wait for {0} to be unchecked",
   "run_window": "New window {0} detected, checking",
+  "run_unlock": "Enter password to unlock {0}",
   "run_done": "Setup complete. All fields are correct.",
   "run_done_restart": "Setup complete. Please restart the machine program.",
   "run_restored": "Previous settings restored",
@@ -100,7 +101,6 @@
   "E-307": "Element {0} not found. The machine program version may differ.",
   "E-308": "More than one element {0}; cannot tell which to use.",
   "E-309": "{0} is not available",
-  "E-310": "Please tick {0} in the machine program first",
   "E-311": "{0} read-back mismatch: expected {1}, got {2}",
   "E-312": "Unexpected window from the machine program: {0}",
   "E-313": "Timed out waiting for {0}",
@@ -109,5 +109,7 @@
   "E-316": "Fields changed after the comparison. Compare again.",
   "E-317": "Cannot write the log: {0}",
   "E-318": "Error while accessing the machine window: {0}",
+  "E-319": "Cannot unlock {0}: the password window did not appear, or the password is wrong",
+  "E-320": "Cannot open {0} automatically. Open it manually, then compare again.",
   "W-201": "Line in JSON is {0}, but {1} is selected"
 }

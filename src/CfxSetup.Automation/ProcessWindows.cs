@@ -1,12 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 
 namespace CfxSetup.Automation
 {
     /// <summary>
-    /// 列出某個程序目前可見的視窗。直接詢問 Windows，比 UI Automation 的桌面清單穩定，
+    /// 列出目前可見的視窗，包含附屬在其他視窗底下的對話框。直接詢問 Windows，比 UI Automation 的桌面清單穩定，
     /// 也能取得類別名稱來排除提示文字、陰影、輸入法等不是對話框的視窗。
     /// </summary>
     internal static class ProcessWindows
@@ -16,22 +17,48 @@ namespace CfxSetup.Automation
             "tooltips_class32", "SysShadow", "IME", "MSCTFIME UI", "CicMarshalWndClass", "GDI+ Hook Window Class",
         };
 
-        public static IReadOnlyDictionary<IntPtr, string> Get(int processId)
+        internal sealed class Item
         {
-            var windows = new Dictionary<IntPtr, string>();
+            public IntPtr Handle;
+            public int ProcessId;
+            public string Title = "";
+            public string Description = "";
+        }
+
+        public static IReadOnlyDictionary<IntPtr, string> Get(int processId) =>
+            GetAll().Where(w => w.ProcessId == processId).ToDictionary(w => w.Handle, w => w.Description);
+
+        public static IReadOnlyList<Item> GetAll()
+        {
+            var windows = new List<Item>();
             EnumWindows((handle, _) =>
             {
                 GetWindowThreadProcessId(handle, out int owner);
-                if (owner == processId && IsWindowVisible(handle) && GetWindowRect(handle, out var r)
+                if (IsWindowVisible(handle) && GetWindowRect(handle, out var r)
                     && r.Right - r.Left > 1 && r.Bottom - r.Top > 1)
                 {
                     string className = ClassName(handle);
                     if (!IsIgnored(className))
-                        windows[handle] = Describe(Title(handle), className, r);
+                    {
+                        string title = Title(handle);
+                        windows.Add(new Item
+                        {
+                            Handle = handle, ProcessId = owner, Title = title, Description = Describe(title, className, r),
+                        });
+                    }
                 }
                 return true;
             }, IntPtr.Zero);
             return windows;
+        }
+
+        /// <summary>將點擊訊息直接送給指定的控制項，不移動滑鼠，也不會落在其他元素上。</summary>
+        public static void PostClick(IntPtr handle)
+        {
+            const uint LeftDown = 0x0201, LeftUp = 0x0202;
+            var position = new IntPtr((5 << 16) | 5);
+            PostMessage(handle, LeftDown, new IntPtr(1), position);
+            PostMessage(handle, LeftUp, IntPtr.Zero, position);
         }
 
         // WinForms 會包裝類別名稱，例如 WindowsForms10.tooltips_class32.app.0.xxx，所以用包含判斷
@@ -61,6 +88,9 @@ namespace CfxSetup.Automation
         {
             public int Left, Top, Right, Bottom;
         }
+
+        [DllImport("user32.dll")]
+        private static extern bool PostMessage(IntPtr handle, uint message, IntPtr wParam, IntPtr lParam);
 
         private delegate bool EnumProc(IntPtr handle, IntPtr parameter);
 

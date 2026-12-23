@@ -19,16 +19,23 @@ namespace CfxSetup.Automation
         {
             int self = Process.GetCurrentProcess().Id;
             using var automation = new UIA3Automation();
-            return automation.GetDesktop().FindAllChildren()
-                .Where(e => e.Properties.ProcessId.ValueOrDefault != self && IsVisible(e))
-                .Select(e => new WindowInfo(
-                    e.Properties.NativeWindowHandle.ValueOrDefault,
-                    e.Properties.Name.ValueOrDefault ?? "",
-                    e.Properties.AutomationId.ValueOrDefault ?? "",
-                    ProcessName(e.Properties.ProcessId.ValueOrDefault)))
-                .Where(w => w.Handle != IntPtr.Zero)
+            return ProcessWindows.GetAll()
+                .Where(w => w.ProcessId != self)
+                .Select(w => new WindowInfo(w.Handle, w.Title, AutomationId(automation, w.Handle), ProcessName(w.ProcessId)))
                 .OrderBy(w => w.ProcessName, StringComparer.CurrentCultureIgnoreCase)
                 .ToList();
+        }
+
+        private static string AutomationId(UIA3Automation automation, IntPtr handle)
+        {
+            try
+            {
+                return automation.FromHandle(handle).Properties.AutomationId.ValueOrDefault ?? "";
+            }
+            catch (Exception)
+            {
+                return "";   // 列出清單時視窗可能剛好關閉，不影響其他視窗
+            }
         }
 
         public ElementInfo Scan(WindowInfo window)
@@ -73,13 +80,6 @@ namespace CfxSetup.Automation
                 }
             }
             return info;
-        }
-
-        /// <summary>只排除沒有大小的隱藏視窗；沒有標題的視窗要保留。</summary>
-        private static bool IsVisible(AutomationElement element)
-        {
-            var bounds = element.Properties.BoundingRectangle.ValueOrDefault;
-            return bounds.Width > 0 && bounds.Height > 0;
         }
 
         private static string Format(System.Drawing.Rectangle r) => $"{r.Left},{r.Top},{r.Width}x{r.Height}";

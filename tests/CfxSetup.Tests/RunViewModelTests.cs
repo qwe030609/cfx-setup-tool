@@ -31,7 +31,7 @@ public class RunViewModelTests : IDisposable
     public async Task 完整流程_需確認停機才能開始()
     {
         await _run.OpenAsync(_file);
-        Assert.Equal(3, _run.Fields.Count);
+        Assert.Equal(4, _run.Fields.Count);
         Assert.False(_run.StartCommand.CanExecute());
         _run.IsStopped = true;
         Assert.True(_run.StartCommand.CanExecute());
@@ -42,6 +42,9 @@ public class RunViewModelTests : IDisposable
         Assert.False(_run.StartCommand.CanExecute());
         Assert.Contains("\"OLD\" -> \"OT00000001\"", File.ReadAllText(Assert.Single(Logs("backup"))));
         Assert.Single(Logs("ok"));
+        // 密碼不可出現在畫面或記錄
+        Assert.All(Directory.GetFiles(_folder.File("logs")), f => Assert.DoesNotContain("8642", File.ReadAllText(f)));
+        Assert.All(_run.Log, l => Assert.DoesNotContain("8642", l));
     }
 
     [Fact]

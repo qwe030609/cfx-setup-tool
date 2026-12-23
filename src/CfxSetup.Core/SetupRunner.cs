@@ -9,19 +9,21 @@ namespace CfxSetup.Core
     {
         public string Label { get; }
         public string AutomationId { get; }
+        public RecipeFieldType Type { get; }
         public string Current { get; }
         public string New { get; }
         public bool Changed => Current != New;
 
-        public FieldDiff(string label, string automationId, string current, string @new)
+        public FieldDiff(string label, string automationId, RecipeFieldType type, string current, string @new)
         {
             Label = label;
             AutomationId = automationId;
+            Type = type;
             Current = current;
             New = @new;
         }
 
-        public FieldDiff Reverse() => new FieldDiff(Label, AutomationId, New, Current);
+        public FieldDiff Reverse() => new FieldDiff(Label, AutomationId, Type, New, Current);
     }
 
     /// <summary>執行過程的一筆紀錄；文字由語言檔決定。</summary>
@@ -75,14 +77,13 @@ namespace CfxSetup.Core
         /// <summary>讀取目前值並算出差異，不做任何修改。</summary>
         public static IReadOnlyList<FieldDiff> Compare(IUiSession ui, Recipe recipe, DeviceFile device, DeviceSetup setup)
         {
-            foreach (var check in recipe.MustBeChecked)
-            {
-                if (!ui.IsChecked(check.AutomationId))
-                    throw new CfxFileException(IssueCodes.MustBeChecked, check.Label);
-            }
             return recipe.Fields.Select(f => new FieldDiff(
-                f.Label, f.AutomationId, ui.GetValue(f.AutomationId), Variables.Expand(f.Value, device, setup))).ToList();
+                f.Label, f.AutomationId, f.Type, Read(ui, f.Type, f.AutomationId), Variables.Expand(f.Value, device, setup))).ToList();
         }
+
+        private static string Read(IUiSession ui, RecipeFieldType type, string automationId) =>
+            type == RecipeFieldType.Text ? ui.GetValue(automationId)
+            : ui.IsChecked(automationId) ? RecipeField.On : RecipeField.Off;
 
         /// <param name="fieldsOnly">只改欄位、不按按鈕。用於還原尚未生效的變更。</param>
         public RunResult Run(IReadOnlyList<FieldDiff> fields, bool fieldsOnly, CancellationToken cancel)
@@ -95,10 +96,20 @@ namespace CfxSetup.Core
                 foreach (var field in fields.Where(f => f.Changed))
                 {
                     Guard(known, cancel);
+                    var unlock = _recipe.Fields.Single(f => f.AutomationId == field.AutomationId).Unlock;
+                    if (unlock != null)
+                    {
+                        _report(new RunEvent("run_unlock", field.Label));
+                        _ui.Unlock(field.AutomationId, unlock);
+                        Guard(known, cancel);
+                    }
                     if (!_ui.IsEnabled(field.AutomationId))
                         throw new CfxFileException(IssueCodes.ElementDisabled, field.Label);
                     _report(new RunEvent("run_set", field.Label, field.New));
-                    _ui.SetValue(field.AutomationId, field.New);
+                    if (field.Type == RecipeFieldType.CheckBox)
+                        _ui.SetChecked(field.AutomationId, field.New == RecipeField.On);
+                    else
+                        _ui.SetValue(field.AutomationId, field.New);
                     ReadBack(field, cancel);
                 }
 
@@ -154,7 +165,7 @@ namespace CfxSetup.Core
         private void ReadBack(FieldDiff field, CancellationToken cancel)
         {
             string actual = "";
-            if (!Poll(() => (actual = _ui.GetValue(field.AutomationId)) == field.New, ReadBackTimeoutMs, cancel))
+            if (!Poll(() => (actual = Read(_ui, field.Type, field.AutomationId)) == field.New, ReadBackTimeoutMs, cancel))
                 throw new CfxFileException(IssueCodes.ReadBackMismatch, field.Label, field.New, actual);
         }
 
