@@ -10,7 +10,7 @@
 
 ## 需求
 
-- 執行：Windows 10 1903 以後或 Windows 11（已內建 .NET Framework 4.8）
+- 執行：Windows 10 或 11，不需另外安裝 .NET（使用 .NET Framework 4.6，所有版本皆已內建）
 - 開發：Visual Studio 2022 或 .NET SDK 8
 
 ## 建置與測試
@@ -20,7 +20,7 @@ dotnet build -c Release
 dotnet test
 ```
 
-執行檔在 `src/CfxSetup.App/bin/Release/net48/`，整個資料夾複製到其他電腦即可使用。
+執行檔在 `src/CfxSetup.App/bin/Release/net46/`，整個資料夾複製到其他電腦即可使用。
 
 ## 專案結構
 

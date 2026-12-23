@@ -70,7 +70,7 @@ namespace CfxSetup.Core
 
             // 先全部轉成文字，確定沒問題才開始寫檔
             var files = batch
-                .Select(i => (Path: OutputPath(i, folder), Text: i.Device.ToJson(i.MachineType!, sie.EndpointOf(i.Sie!))))
+                .Select(i => new { Path = OutputPath(i, folder), Text = i.Device.ToJson(i.MachineType!, sie.EndpointOf(i.Sie!)) })
                 .ToList();
             Directory.CreateDirectory(folder);
             foreach (var file in files)
