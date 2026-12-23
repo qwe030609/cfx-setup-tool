@@ -45,7 +45,6 @@ namespace CfxSetup.Core
         public const string LineRequired = "E-107";
         public const string DuplicateHandle = "E-108";
         public const string DuplicateHost = "E-109";
-        public const string OutputIsSourceFolder = "E-110";
         public const string InvalidSieConfig = "E-111";
         public const string NoSetup = "E-301";
         public const string NoRecipe = "E-302";

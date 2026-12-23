@@ -132,4 +132,67 @@ public class RunViewModelTests : IDisposable
         Assert.Contains("E-317", _run.ResultText);
         Assert.Empty(_machine.Log);
     }
+
+    private MainViewModel Main(GenerateViewModel generate, SieStore store) => new(TestData.Loc(), generate,
+        new SieLinesViewModel(store, _dialogs, TestData.Loc()), _run, new ScanViewModel(new NoScanner(), _dialogs, TestData.Loc()), _dialogs);
+
+    private sealed class NoScanner : IWindowScanner
+    {
+        public IReadOnlyList<WindowInfo> GetWindows() => Array.Empty<WindowInfo>();
+        public ElementInfo Scan(WindowInfo window) => throw new NotSupportedException();
+    }
+
+    [Fact]
+    public async Task 產生後直接前往執行_並選好這台電腦的檔案()
+    {
+        string source = _folder.File("in");
+        Directory.CreateDirectory(source);
+        File.WriteAllText(Path.Combine(source, "a.json"), TestData.Json("OT00000001", alias: "Auto Insertion Machine", host: "HOST000001"));
+        File.WriteAllText(Path.Combine(source, "b.json"), TestData.Json("OT00000000", alias: "Auto Insertion Machine", host: "HOST000002"));
+        var store = new SieStore(_folder.File("sie.json"));
+        store.Update(TestData.Sie(("L01", "192.0.2.10")));
+        var generate = new GenerateViewModel(store, _dialogs, TestData.Loc()) { OutputFolder = source };
+        var main = Main(generate, store);
+        generate.AddFiles(Directory.GetFiles(source));
+        generate.GenerateCommand.Execute();
+
+        Assert.True(main.IsRunPage);
+        // 原始檔沒有 SIE 資訊，不列入清單；這台電腦的排在最前面
+        Assert.Equal(new[] { "OT00000001", "OT00000000" }, _run.ConfigFiles.Select(f => f.EquipmentId));
+        Assert.Equal("OT00000001", _run.SelectedFile!.EquipmentId);
+        for (int i = 0; i < 100 && (_run.IsBusy || _run.Fields.Count == 0); i++)
+            await Task.Delay(20);
+        Assert.Equal(4, _run.Fields.Count);
+        Assert.Empty(_machine.Log);   // 選擇檔案只會比對，不會修改
+
+        // 改用另一個 SIE 重新產生同一台，執行頁要顯示新內容
+        generate.Rows[0].Sie = generate.Rows[1].Sie = new SieLine("L02", "192.0.2.77");
+        main.IsGeneratePage = true;
+        generate.GenerateCommand.Execute();
+        for (int i = 0; i < 100 && (_run.IsBusy || _run.Fields.LastOrDefault()?.New != "192.0.2.77"); i++)
+            await Task.Delay(20);
+        Assert.Equal("192.0.2.77", _run.Fields[3].New);
+    }
+
+    [Fact]
+    public void 沒有這台電腦的檔案_只提示完成()
+    {
+        _computer = "OTHER";
+        var store = new SieStore(_folder.File("sie.json"));
+        store.Update(TestData.Sie(("L01", "192.0.2.10")));
+        var generate = new GenerateViewModel(store, _dialogs, TestData.Loc()) { OutputFolder = _folder.File("out") };
+        var main = Main(generate, store);
+        generate.AddFiles(new[] { _folder.Write("raw.json", TestData.Json(host: "HOST000001")) });
+        generate.GenerateCommand.Execute();
+        Assert.True(main.IsGeneratePage);
+        Assert.Single(_dialogs.Infos);
+        Assert.False(Assert.Single(_run.ConfigFiles).IsThisComputer);
+    }
+
+    [Fact]
+    public void 資料夾不存在時清單為空()
+    {
+        _run.LoadFolder(_folder.File("missing"));
+        Assert.Empty(_run.ConfigFiles);
+    }
 }

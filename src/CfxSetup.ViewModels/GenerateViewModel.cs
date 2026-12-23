@@ -7,6 +7,18 @@ using CfxSetup.Core;
 
 namespace CfxSetup.ViewModels
 {
+    public sealed class GeneratedEventArgs : EventArgs
+    {
+        public IReadOnlyList<string> Files { get; }
+        public string Folder { get; }
+
+        public GeneratedEventArgs(IReadOnlyList<string> files, string folder)
+        {
+            Files = files;
+            Folder = folder;
+        }
+    }
+
     /// <summary>B1 產生設定檔</summary>
     public sealed class GenerateViewModel : ObservableObject
     {
@@ -15,6 +27,9 @@ namespace CfxSetup.ViewModels
         private DeviceRow? _selected;
         private string _outputFolder = "";
         private bool _refreshing;
+
+        /// <summary>輸出成功後發出，由 MainViewModel 接續到「執行設定」。</summary>
+        public event EventHandler<GeneratedEventArgs>? Generated;
 
         public Localizer Loc { get; }
         public ObservableCollection<DeviceRow> Rows { get; } = new ObservableCollection<DeviceRow>();
@@ -124,13 +139,13 @@ namespace CfxSetup.ViewModels
             {
                 var existing = items.Select(i => ConfigBatch.OutputPath(i, OutputFolder)).Where(File.Exists)
                     .Select(Path.GetFileName).ToList();
-                // 輸出到原始資料夾會被核心擋下，不需要先問是否覆蓋
-                if (existing.Count > 0 && !items.Any(i => ConfigBatch.IsSourceFolder(i, OutputFolder)) && !_dialogs.Confirm(
+                // 輸出到原始資料夾時，同名的原始檔也會列在這裡；新內容包含原始檔的全部內容
+                if (existing.Count > 0 && !_dialogs.Confirm(
                         Loc["generate_confirm_overwrite"] + Environment.NewLine + string.Join(Environment.NewLine, existing)))
                     return;
 
                 var files = ConfigBatch.Write(items, _store.Current, OutputFolder);
-                _dialogs.ShowInfo(Loc.Format("generate_done", files.Count, OutputFolder));
+                Generated?.Invoke(this, new GeneratedEventArgs(files, OutputFolder));
             }
             catch (CfxFileException ex)
             {

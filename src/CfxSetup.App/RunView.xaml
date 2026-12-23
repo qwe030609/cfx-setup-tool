@@ -7,10 +7,14 @@
   </UserControl.Resources>
   <DockPanel>
     <TextBlock DockPanel.Dock="Top" Style="{StaticResource PageTitle}" Text="{Binding Loc[run_title]}" />
-    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
-      <Button Style="{StaticResource PrimaryButton}" Content="{Binding Loc[run_open]}" Command="{Binding OpenCommand}" />
-      <Button Content="{Binding Loc[run_compare]}" Command="{Binding CompareCommand}" />
-    </StackPanel>
+    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+      <TextBlock Text="{Binding Loc[run_config]}" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,10,0" />
+      <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="{Binding Loc[run_compare]}" Command="{Binding CompareCommand}" />
+      <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="{Binding Loc[run_open]}" Command="{Binding OpenCommand}" />
+      <ComboBox ItemsSource="{Binding ConfigFiles}" SelectedItem="{Binding SelectedFile}" IsEnabled="{Binding IsIdle}"
+                Padding="8,6" VerticalAlignment="Center" />
+    </DockPanel>
+    <TextBlock DockPanel.Dock="Top" Text="{Binding Loc[run_config_hint]}" Foreground="{StaticResource Muted}" FontSize="12.5" Margin="0,0,0,8" />
     <TextBlock DockPanel.Dock="Top" Text="{Binding DeviceText}" TextWrapping="Wrap" Margin="0,0,0,10" />
 
     <DataGrid DockPanel.Dock="Top" ItemsSource="{Binding Rows}" IsReadOnly="True" MinHeight="250">

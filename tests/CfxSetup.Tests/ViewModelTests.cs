@@ -39,10 +39,12 @@ public class ViewModelTests : IDisposable
         _dialogs.Files.AddRange(new[] { Device("OT00000001"), Device("OT00000002", "L02", "Auto Insertion Machine") });
         _generate.AddCommand.Execute();
         Assert.True(_generate.GenerateCommand.CanExecute());
+        GeneratedEventArgs? generated = null;
+        _generate.Generated += (_, e) => generated = e;
         _generate.GenerateCommand.Execute();
 
         Assert.Empty(_dialogs.Errors);
-        Assert.Single(_dialogs.Infos);
+        Assert.Equal(2, generated!.Files.Count);
         Assert.Contains("amqp://192.0.2.11:30031", File.ReadAllText(_out.File("result/CFX.X00.OT00000002.json")));
         Assert.Equal(2, Directory.GetFiles(_out.File("result")).Length);   // 沒有殘留暫存檔
     }

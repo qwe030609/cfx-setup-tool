@@ -4,7 +4,7 @@
 
 ## 功能
 
-- **產生設定檔**：批次加入平台匯出的 JSON，自動判斷機台類型與 SIE，輸出加上 `cfxSetup` 的檔案。原始檔不會被修改。
+- **產生設定檔**：批次加入平台匯出的 JSON，自動判斷機台類型與 SIE，輸出加上 `cfxSetup` 的檔案，預設存到工具資料夾的 `configs/`。產生後可直接前往執行。
 - **SIE 線體清單**：匯入 `sie_config.json`，先預覽新增、變更與保留的線體，再套用。更新前會自動備份。
 - **執行設定**：比對機台程式的目前值與新值，填寫、讀回核對後才按按鈕。直接操作指定的元素，不使用滑鼠、鍵盤或座標。
 - **視窗掃描**：列出目標視窗的所有元素與 AutomationId，供建立 recipe 使用。只讀取，不操作；密碼欄位不會讀出內容。
@@ -47,4 +47,4 @@ dotnet test
 
 ## 內部資訊
 
-真實的 `sie_config.json`、`CFX.*.json`、`recipes/` 與 `logs/` 含內部資訊，已列入 `.gitignore`。`samples/` 內為虛構資料。
+真實的 `sie_config.json`、`CFX.*.json`、`configs/`、`recipes/` 與 `logs/` 含內部資訊，已列入 `.gitignore`。`samples/` 內為虛構資料。

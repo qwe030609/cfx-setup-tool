@@ -64,14 +64,12 @@ namespace CfxSetup.Core
         public static string OutputPath(ConfigItem item, string folder) =>
             Path.Combine(folder, item.Device.Handle + ".json");
 
-        /// <summary>輸出整批檔案。任何一台有錯誤，或輸出位置會蓋掉原始檔時，都不會寫入任何檔案。</summary>
+        /// <summary>輸出整批檔案。任何一台有錯誤時，不會寫入任何檔案。</summary>
         public static IReadOnlyList<string> Write(IReadOnlyCollection<ConfigItem> batch, SieConfig sie, string folder)
         {
             var error = batch.SelectMany(i => Validate(i, batch)).FirstOrDefault(i => i.Severity == Severity.Error);
             if (error != null)
                 throw new CfxFileException(error.Code, error.Args);
-            if (batch.Any(i => IsSourceFolder(i, folder)))
-                throw new CfxFileException(IssueCodes.OutputIsSourceFolder, folder);
 
             // 先全部轉成文字，確定沒問題才開始寫檔
             var files = batch
@@ -82,12 +80,5 @@ namespace CfxSetup.Core
                 JsonText.WriteFile(file.Path, file.Text);
             return files.Select(f => f.Path).ToList();
         }
-
-        public static bool IsSourceFolder(ConfigItem item, string folder) =>
-            string.Equals(Normalize(Path.GetDirectoryName(Path.GetFullPath(item.Device.Path))!), Normalize(Path.GetFullPath(folder)),
-                StringComparison.OrdinalIgnoreCase);
-
-        private static string Normalize(string folder) =>
-            folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
     }
 }

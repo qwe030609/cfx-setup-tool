@@ -10,6 +10,25 @@ using CfxSetup.Core;
 
 namespace CfxSetup.ViewModels
 {
+    /// <summary>設定檔清單的一項。</summary>
+    public sealed class ConfigFile
+    {
+        public string Path { get; }
+        public string EquipmentId { get; }
+        public bool IsThisComputer { get; }
+        public string Text { get; }
+
+        public ConfigFile(string path, DeviceFile device, bool isThisComputer)
+        {
+            Path = path;
+            EquipmentId = device.EquipmentId;
+            IsThisComputer = isThisComputer;
+            Text = $"{(isThisComputer ? "★ " : "")}{device.EquipmentId}    {device.Setup!.MachineType}    {device.LineName}    {AmqpEndpoint.Parse(device.NetworkUri)?.Host}";
+        }
+
+        public override string ToString() => Text;
+    }
+
     /// <summary>核對表的一列。執行後加上實際讀回的結果。</summary>
     public sealed class FieldRow
     {
@@ -38,6 +57,7 @@ namespace CfxSetup.ViewModels
         private readonly string _logFolder;
         private readonly Action<int>? _delay;
 
+        private ConfigFile? _selectedFile;
         private DeviceFile? _device;
         private Recipe? _recipe;
         private IReadOnlyList<FieldDiff> _fields = Array.Empty<FieldDiff>();
@@ -70,12 +90,90 @@ namespace CfxSetup.ViewModels
             _logFolder = logFolder;
             _delay = delay;
             Loc = loc;
-            OpenCommand = new RelayCommand(async () => await OpenAsync(_dialogs.OpenJsonFile()), () => !IsBusy);
+            OpenCommand = new RelayCommand(async () => await BrowseAsync(), () => !IsBusy);
             CompareCommand = new RelayCommand(async () => await CompareAsync(), () => !IsBusy && _device != null);
             StartCommand = new RelayCommand(async () => await StartAsync(), () => !IsBusy && IsStopped && _isCompared);
             StopCommand = new RelayCommand(() => _cancel?.Cancel(), () => IsBusy && _cancel != null);
             RestoreCommand = new RelayCommand(async () => await RestoreAsync(), () => !IsBusy && _backup.Any(f => f.Changed));
             loc.LanguageChanged += (_, _) => RaiseAll();
+        }
+
+        /// <summary>設定檔資料夾中的檔案，屬於這台電腦的排在最前面。</summary>
+        public IReadOnlyList<ConfigFile> ConfigFiles { get; private set; } = Array.Empty<ConfigFile>();
+
+        /// <summary>選擇後立即讀取並比對。</summary>
+        public ConfigFile? SelectedFile
+        {
+            get => _selectedFile;
+            set
+            {
+                if (IsBusy || !Set(ref _selectedFile, value) || value == null)
+                    return;
+                _ = OpenAsync(value.Path);
+            }
+        }
+
+        /// <summary>選取並重新讀取檔案，即使它原本就是選取的項目（內容可能剛重新產生）。</summary>
+        public void Open(ConfigFile file)
+        {
+            if (IsBusy)
+                return;
+            _selectedFile = file;
+            Raise(nameof(SelectedFile));
+            _ = OpenAsync(file.Path);
+        }
+
+        public bool IsIdle => !IsBusy;
+
+        /// <summary>列出資料夾中已加入 SIE 資訊的檔案；其他 JSON 不顯示。</summary>
+        public void LoadFolder(string folder)
+        {
+            if (IsBusy)
+                return;
+            var names = _localNames();
+            var files = new List<ConfigFile>();
+            foreach (string path in ListJson(folder))
+            {
+                try
+                {
+                    var device = DeviceFile.Load(path);
+                    if (device.Setup != null)
+                        files.Add(new ConfigFile(path, device, IsLocal(device, names)));
+                }
+                catch (Exception ex) when (ex is CfxFileException || ex is IOException || ex is UnauthorizedAccessException)
+                {
+                    // 資料夾裡可能有其他用途的 JSON，讀不懂的直接略過
+                }
+            }
+            ConfigFiles = files.OrderByDescending(f => f.IsThisComputer).ThenBy(f => f.EquipmentId, StringComparer.OrdinalIgnoreCase).ToList();
+            _selectedFile = ConfigFiles.FirstOrDefault(f => f.Path == _selectedFile?.Path && _device != null);
+            Raise(nameof(ConfigFiles));
+            Raise(nameof(SelectedFile));
+        }
+
+        private static IEnumerable<string> ListJson(string folder)
+        {
+            try
+            {
+                return folder.Length > 0 && Directory.Exists(folder) ? Directory.GetFiles(folder, "*.json") : Array.Empty<string>();
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                return Array.Empty<string>();
+            }
+        }
+
+        private static bool IsLocal(DeviceFile device, IEnumerable<string> names) =>
+            AmqpEndpoint.Parse(device.NetworkUri) is { } local && names.Contains(local.Host, StringComparer.OrdinalIgnoreCase);
+
+        private async Task BrowseAsync()
+        {
+            string? path = _dialogs.OpenJsonFile();
+            if (path == null)
+                return;
+            _selectedFile = ConfigFiles.FirstOrDefault(f => string.Equals(f.Path, path, StringComparison.OrdinalIgnoreCase));
+            Raise(nameof(SelectedFile));
+            await OpenAsync(path);
         }
 
         public string DeviceText => _device == null ? Loc["run_no_file"]
@@ -131,10 +229,8 @@ namespace CfxSetup.ViewModels
         public bool IsSuccess => _succeeded == true;
         public bool IsFailure => _succeeded == false;
 
-        public async Task OpenAsync(string? path)
+        public async Task OpenAsync(string path)
         {
-            if (path == null)
-                return;
             _device = null;
             _recipe = null;
             _backup = Array.Empty<FieldDiff>();
@@ -331,6 +427,7 @@ namespace CfxSetup.ViewModels
 
         private void RaiseAll()
         {
+            Raise(nameof(IsIdle));
             Raise(nameof(DeviceText));
             Raise(nameof(Fields));
             Raise(nameof(Rows));

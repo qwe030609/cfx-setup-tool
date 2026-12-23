@@ -13,3 +13,4 @@ scan*.txt
 # 真實 recipe 含機台軟體的畫面資訊
 recipes/
 logs/
+configs/

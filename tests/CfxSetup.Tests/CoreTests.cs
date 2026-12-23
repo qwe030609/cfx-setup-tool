@@ -136,15 +136,16 @@ public class CoreTests
     }
 
     [Fact]
-    public void 不可輸出到原始資料夾()
+    public void 可輸出到原始資料夾_內容完整保留()
     {
         using var folder = new TempFolder();
-        string text = TestData.Json();
-        string path = folder.Write("CFX.X00.OT00000001.json", text);
+        string path = folder.Write("CFX.X00.OT00000001.json", TestData.Json());
         var batch = new[] { new ConfigItem(DeviceFile.Load(path), Sie) };
-        var ex = Assert.Throws<CfxFileException>(() => ConfigBatch.Write(batch, Sie, folder.Path + "/"));
-        Assert.Equal("E-110", ex.Issue.Code);
-        Assert.Equal(text, File.ReadAllText(path));
+        Assert.Equal(new[] { path }, ConfigBatch.Write(batch, Sie, folder.Path));
+        var after = JObject.Parse(File.ReadAllText(path));
+        Assert.NotNull(after["cfxSetup"]);
+        after.Remove("cfxSetup");
+        Assert.Equal(JObject.Parse(TestData.Json()).ToString(), after.ToString());
     }
 
     [Fact]

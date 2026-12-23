@@ -17,6 +17,7 @@ namespace CfxSetup.ViewModels
 
     public sealed class MainViewModel : ObservableObject
     {
+        private readonly IDialogs _dialogs;
         private ObservableObject _page;
 
         public Localizer Loc { get; }
@@ -32,7 +33,7 @@ namespace CfxSetup.ViewModels
             new LanguageOption("en", "English"),
         };
 
-        public MainViewModel(Localizer loc, GenerateViewModel generate, SieLinesViewModel sieLines, RunViewModel run, ScanViewModel scan)
+        public MainViewModel(Localizer loc, GenerateViewModel generate, SieLinesViewModel sieLines, RunViewModel run, ScanViewModel scan, IDialogs dialogs)
         {
             Loc = loc;
             Generate = generate;
@@ -40,6 +41,8 @@ namespace CfxSetup.ViewModels
             Run = run;
             Scan = scan;
             _page = generate;
+            _dialogs = dialogs;
+            generate.Generated += (_, e) => OnGenerated(e);
         }
 
         /// <summary>目前顯示的頁面。WPF 依 ViewModel 的型別選擇對應畫面。</summary>
@@ -72,7 +75,31 @@ namespace CfxSetup.ViewModels
         public bool IsRunPage
         {
             get => Page == Run;
-            set { if (value) Page = Run; }
+            set
+            {
+                if (!value || Page == Run)
+                    return;
+                Run.LoadFolder(Generate.OutputFolder);
+                Page = Run;
+            }
+        }
+
+        /// <summary>產生的檔案中有這台電腦的，就詢問是否直接前往執行。</summary>
+        private void OnGenerated(GeneratedEventArgs e)
+        {
+            string done = Loc.Format("generate_done", e.Files.Count, e.Folder);
+            Run.LoadFolder(e.Folder);
+            var mine = Run.ConfigFiles.FirstOrDefault(f => f.IsThisComputer && e.Files.Contains(f.Path));
+            if (mine == null)
+            {
+                _dialogs.ShowInfo(done);
+                return;
+            }
+            if (_dialogs.Confirm(done + "\n\n" + Loc.Format("generate_go_run", mine.EquipmentId)))
+            {
+                Page = Run;
+                Run.Open(mine);
+            }
         }
 
         public bool IsScanPage

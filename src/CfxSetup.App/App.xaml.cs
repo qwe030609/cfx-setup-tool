@@ -43,11 +43,15 @@ namespace CfxSetup.App
                 dialogs.ShowError(loc.Format(ex.Issue));
             }
 
-            var generate = new GenerateViewModel(store, dialogs, loc) { OutputFolder = _settings.OutputFolder };
+            var generate = new GenerateViewModel(store, dialogs, loc) 
+            {
+                // 預設放在工具資料夾內，整包複製到機台時設定檔會一起帶過去
+                OutputFolder = Directory.Exists(_settings.OutputFolder) ? _settings.OutputFolder : Path.Combine(BaseFolder, "configs"),
+            };
             _main = new MainViewModel(loc, generate, new SieLinesViewModel(store, dialogs, loc),
                 new RunViewModel(new RecipeStore(Path.Combine(BaseFolder, "recipes")), new FlaUiConnector(), dialogs, loc,
                     LocalNames, Path.Combine(BaseFolder, "logs")),
-                new ScanViewModel(new FlaUiWindowScanner(), dialogs, loc));
+                new ScanViewModel(new FlaUiWindowScanner(), dialogs, loc), dialogs);
             MainWindow = new MainWindow { DataContext = _main };
             MainWindow.Show();
         }
