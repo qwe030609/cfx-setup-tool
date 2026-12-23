@@ -57,6 +57,7 @@ namespace CfxSetup.Core
     {
         private const int PollMs = 200;
         private const int ReadBackTimeoutMs = 2000;
+        private const int WindowSettleMs = 600;
 
         private readonly IUiSession _ui;
         private readonly Recipe _recipe;
@@ -186,11 +187,20 @@ namespace CfxSetup.Core
         private void Guard(IReadOnlyDictionary<IntPtr, string> known, CancellationToken cancel)
         {
             cancel.ThrowIfCancellationRequested();
-            foreach (var window in _ui.GetWindows())
+            var extra = NewWindows(known);
+            for (int waited = 0; extra.Count > 0; waited += PollMs)
             {
-                if (!known.ContainsKey(window.Key))
-                    throw new CfxFileException(IssueCodes.UnexpectedWindow, window.Value);
+                if (waited >= WindowSettleMs)
+                    throw new CfxFileException(IssueCodes.UnexpectedWindow, extra.Values.First());
+                // 對話框會一直停在畫面上；提示文字之類的短暫視窗則會自己消失
+                _report(new RunEvent("run_window", extra.Values.First()));
+                _delay(PollMs);
+                cancel.ThrowIfCancellationRequested();
+                extra = NewWindows(known);
             }
         }
+
+        private Dictionary<IntPtr, string> NewWindows(IReadOnlyDictionary<IntPtr, string> known) =>
+            _ui.GetWindows().Where(w => !known.ContainsKey(w.Key)).ToDictionary(w => w.Key, w => w.Value);
     }
 }

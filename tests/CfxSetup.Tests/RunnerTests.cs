@@ -33,7 +33,15 @@ internal sealed class FakeMachine : IUiSession, IUiConnector
         if (id == "btnConnect") Connected = ConnectWorks;
         OnClick?.Invoke(id);
     }
-    public IReadOnlyDictionary<IntPtr, string> GetWindows() => new Dictionary<IntPtr, string>(Windows);
+    /// <summary>設定後，短暫視窗會在接下來幾次查詢中出現，然後消失。</summary>
+    public int TransientQueries { get; set; }
+    public IReadOnlyDictionary<IntPtr, string> GetWindows()
+    {
+        var windows = new Dictionary<IntPtr, string>(Windows);
+        if (Log.Count > 0 && TransientQueries-- > 0)
+            windows[(IntPtr)99] = "";
+        return windows;
+    }
     public void Dispose() { }
 }
 
@@ -104,6 +112,14 @@ public class RunnerTests
         var result = Run();
         Assert.Equal(("E-312", "Alarm"), (result.Error!.Code, result.Error.Args[0]));
         Assert.DoesNotContain("click btnDisconnect", _machine.Log);
+    }
+
+    [Fact]
+    public void 短暫出現的視窗不影響執行()
+    {
+        _machine.TransientQueries = 2;
+        Assert.Null(Run().Error);
+        Assert.Equal(2, _events.Count(e => e == "run_window"));
     }
 
     [Fact]

@@ -23,6 +23,7 @@
   "run_skip": "Skip {0} (not needed)",
   "run_wait_on": "Wait for {0} to be checked",
   "run_wait_off": "Wait for {0} to be unchecked",
+  "run_window": "New window {0} detected, checking",
   "run_done": "Setup complete. All fields are correct.",
   "run_done_restart": "Setup complete. Please restart the machine program.",
   "run_restored": "Previous settings restored",

@@ -96,24 +96,7 @@ namespace CfxSetup.Automation
             return true;
         });
 
-        public IReadOnlyDictionary<IntPtr, string> GetWindows()
-        {
-            try
-            {
-                var windows = new Dictionary<IntPtr, string>();
-                foreach (var element in _automation.GetDesktop().FindAllChildren(cf => cf.ByProcessId(_processId)))
-                {
-                    var handle = element.Properties.NativeWindowHandle.ValueOrDefault;
-                    if (handle != IntPtr.Zero)
-                        windows[handle] = element.Properties.Name.ValueOrDefault ?? "";
-                }
-                return windows;
-            }
-            catch (Exception ex)
-            {
-                throw new CfxFileException(IssueCodes.UiError, ex.Message);
-            }
-        }
+        public IReadOnlyDictionary<IntPtr, string> GetWindows() => ProcessWindows.Get(_processId);
 
         /// <summary>每次都重新尋找元素，並確認剛好只有一個，再執行操作。</summary>
         private T Use<T>(string automationId, Func<AutomationElement, T> action)

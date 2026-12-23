@@ -23,6 +23,7 @@
   "run_skip": "略過 {0}（不需要）",
   "run_wait_on": "等待 {0} 勾選",
   "run_wait_off": "等待 {0} 取消勾選",
+  "run_window": "偵測到新視窗 {0}，確認中",
   "run_done": "設定完成，所有欄位核對正確",
   "run_done_restart": "設定完成，請重新啟動機台程式",
   "run_restored": "已還原為原設定",
