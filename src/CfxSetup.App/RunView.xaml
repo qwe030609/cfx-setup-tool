@@ -13,18 +13,28 @@
     </StackPanel>
     <TextBlock DockPanel.Dock="Top" Text="{Binding DeviceText}" TextWrapping="Wrap" Margin="0,0,0,10" />
 
-    <DataGrid DockPanel.Dock="Top" ItemsSource="{Binding Fields}" IsReadOnly="True" MinHeight="250">
+    <DataGrid DockPanel.Dock="Top" ItemsSource="{Binding Rows}" IsReadOnly="True" MinHeight="250">
       <DataGrid.Columns>
-        <DataGridTextColumn Header="{Binding Data.Loc[run_col_field], Source={StaticResource Vm}}" Width="150" Binding="{Binding Label}" ElementStyle="{StaticResource Cell}" />
-        <DataGridTextColumn Header="{Binding Data.Loc[run_col_current], Source={StaticResource Vm}}" Width="*" Binding="{Binding Current}" ElementStyle="{StaticResource Cell}" />
-        <DataGridTextColumn Header="{Binding Data.Loc[run_col_new], Source={StaticResource Vm}}" Width="*" Binding="{Binding New}">
+        <DataGridTextColumn Header="{Binding Data.Loc[run_col_field], Source={StaticResource Vm}}" Width="150" Binding="{Binding Diff.Label}" ElementStyle="{StaticResource Cell}" />
+        <DataGridTextColumn Header="{Binding Data.Loc[run_col_current], Source={StaticResource Vm}}" Width="*" Binding="{Binding Diff.Current}" ElementStyle="{StaticResource Cell}" />
+        <DataGridTextColumn Header="{Binding Data.Loc[run_col_new], Source={StaticResource Vm}}" Width="*" Binding="{Binding Diff.New}">
           <DataGridTextColumn.ElementStyle>
             <Style TargetType="TextBlock" BasedOn="{StaticResource Cell}">
               <Style.Triggers>
-                <DataTrigger Binding="{Binding Changed}" Value="True">
+                <DataTrigger Binding="{Binding Diff.Changed}" Value="True">
                   <Setter Property="FontWeight" Value="Bold" />
                   <Setter Property="Foreground" Value="#7A5200" />
                 </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </DataGridTextColumn.ElementStyle>
+        </DataGridTextColumn>
+        <DataGridTextColumn Header="{Binding Data.Loc[run_col_result], Source={StaticResource Vm}}" Width="*" Binding="{Binding ResultText, Mode=OneWay}">
+          <DataGridTextColumn.ElementStyle>
+            <Style TargetType="TextBlock" BasedOn="{StaticResource Cell}">
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding IsCorrect}" Value="True"><Setter Property="Foreground" Value="#0B6119" /></DataTrigger>
+                <DataTrigger Binding="{Binding IsWrong}" Value="True"><Setter Property="Foreground" Value="#9C2222" /></DataTrigger>
               </Style.Triggers>
             </Style>
           </DataGridTextColumn.ElementStyle>

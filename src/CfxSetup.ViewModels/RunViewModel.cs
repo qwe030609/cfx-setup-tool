@@ -10,6 +10,24 @@ using CfxSetup.Core;
 
 namespace CfxSetup.ViewModels
 {
+    /// <summary>核對表的一列。執行後加上實際讀回的結果。</summary>
+    public sealed class FieldRow
+    {
+        public FieldDiff Diff { get; }
+        public bool IsCorrect { get; }
+        public bool IsWrong { get; }
+        public string ResultText { get; } = "";
+
+        public FieldRow(FieldDiff diff) => Diff = diff;
+
+        public FieldRow(FieldDiff diff, string? actual) : this(diff)
+        {
+            IsCorrect = actual == diff.New;
+            IsWrong = !IsCorrect;
+            ResultText = (IsCorrect ? "✓ " : "✕ ") + (actual ?? "?");
+        }
+    }
+
     /// <summary>執行設定：選擇檔案 → 比對 → 確認停機 → 執行 → 核對。</summary>
     public sealed class RunViewModel : ObservableObject
     {
@@ -25,6 +43,8 @@ namespace CfxSetup.ViewModels
         private IReadOnlyList<FieldDiff> _fields = Array.Empty<FieldDiff>();
         private IReadOnlyList<FieldDiff> _backup = Array.Empty<FieldDiff>();
         private bool _backupNeedsButtons;
+        private IReadOnlyList<string?>? _actual;
+        private bool _isCompared;
         private bool _isStopped;
         private bool _isBusy;
         private bool? _succeeded;
@@ -52,7 +72,7 @@ namespace CfxSetup.ViewModels
             Loc = loc;
             OpenCommand = new RelayCommand(async () => await OpenAsync(_dialogs.OpenJsonFile()), () => !IsBusy);
             CompareCommand = new RelayCommand(async () => await CompareAsync(), () => !IsBusy && _device != null);
-            StartCommand = new RelayCommand(async () => await StartAsync(), () => !IsBusy && IsStopped && Fields.Count > 0);
+            StartCommand = new RelayCommand(async () => await StartAsync(), () => !IsBusy && IsStopped && _isCompared);
             StopCommand = new RelayCommand(() => _cancel?.Cancel(), () => IsBusy && _cancel != null);
             RestoreCommand = new RelayCommand(async () => await RestoreAsync(), () => !IsBusy && _backup.Any(f => f.Changed));
             loc.LanguageChanged += (_, _) => RaiseAll();
@@ -67,11 +87,18 @@ namespace CfxSetup.ViewModels
             private set
             {
                 _fields = value;
+                _actual = null;
                 RaiseAll();
             }
         }
 
+        /// <summary>核對表。執行結束後保留，並顯示每個欄位實際讀回的值。</summary>
+        public IReadOnlyList<FieldRow> Rows => _actual == null
+            ? Fields.Select(f => new FieldRow(f)).ToList()
+            : Fields.Zip(_actual, (f, a) => new FieldRow(f, a)).ToList();
+
         public string ChangeText => Fields.Count == 0 ? ""
+            : !_isCompared && !IsBusy ? Loc["run_compare_again"]
             : Fields.Any(f => f.Changed) ? Loc.Format("run_changes", Fields.Count(f => f.Changed)) : Loc["run_no_changes"];
 
         /// <summary>使用者確認機台已停止生產。每次重新比對後都要再確認一次。</summary>
@@ -111,6 +138,7 @@ namespace CfxSetup.ViewModels
             _device = null;
             _recipe = null;
             _backup = Array.Empty<FieldDiff>();
+            _isCompared = false;
             Log.Clear();
             ClearResult();
             Fields = Array.Empty<FieldDiff>();
@@ -151,11 +179,13 @@ namespace CfxSetup.ViewModels
         public async Task CompareAsync()
         {
             IsStopped = false;
+            _isCompared = false;
             ClearResult();
             IsBusy = true;
             try
             {
                 Fields = await Task.Run(() => ReadFields());
+                _isCompared = true;
             }
             catch (CfxFileException ex)
             {
@@ -190,12 +220,15 @@ namespace CfxSetup.ViewModels
 
         private async Task ExecuteAsync(IReadOnlyList<FieldDiff> fields, bool fieldsOnly, bool isRestore)
         {
+            _isCompared = false;   // 執行後必須重新比對才能再次執行
+            Fields = fields;
             ClearResult();
             Log.Clear();
             _cancel = new CancellationTokenSource();
             IsBusy = true;
             var progress = new Progress<RunEvent>(e => Log.Add(Loc.Format(e.Key, e.Args)));
             var history = new List<RunEvent>();
+            IReadOnlyList<string?>? actual = null;
             RunResult result;
             try
             {
@@ -216,7 +249,9 @@ namespace CfxSetup.ViewModels
                         history.Add(e);
                         ((IProgress<RunEvent>)progress).Report(e);
                     }, _delay);
-                    return runner.Run(fields, fieldsOnly, token);
+                    var outcome = runner.Run(fields, fieldsOnly, token);
+                    actual = SetupRunner.ReadActual(ui, fields);
+                    return outcome;
                 });
                 if (!isRestore)
                 {
@@ -243,16 +278,15 @@ namespace CfxSetup.ViewModels
                 IsBusy = false;
             }
 
+            _actual = actual;
             if (result.Error == null)
             {
                 _succeeded = true;
                 ResultText = "✓ " + Loc[isRestore ? "run_restored" : _recipe!.RequiresRestart ? "run_done_restart" : "run_done"];
-                Fields = Array.Empty<FieldDiff>();
                 RaiseAll();
             }
             else
             {
-                Fields = Array.Empty<FieldDiff>();   // 欄位可能已部分變更，要重新比對才能再執行
                 ShowFailure(result.Error, result.ButtonsPressed);
             }
 
@@ -299,6 +333,7 @@ namespace CfxSetup.ViewModels
         {
             Raise(nameof(DeviceText));
             Raise(nameof(Fields));
+            Raise(nameof(Rows));
             Raise(nameof(ChangeText));
             Raise(nameof(IsSuccess));
             Raise(nameof(IsFailure));

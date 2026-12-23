@@ -42,6 +42,17 @@ public class RunViewModelTests : IDisposable
         Assert.False(_run.StartCommand.CanExecute());
         Assert.Contains("\"OLD\" -> \"OT00000001\"", File.ReadAllText(Assert.Single(Logs("backup"))));
         Assert.Single(Logs("ok"));
+
+        // 核對表保留並顯示讀回值，但要重新比對才能再執行
+        Assert.Equal("OLD", _run.Rows[1].Diff.Current);
+        Assert.Equal("✓ OT00000001", _run.Rows[1].ResultText);
+        Assert.All(_run.Rows, r => Assert.True(r.IsCorrect));
+        _run.IsStopped = true;
+        Assert.False(_run.StartCommand.CanExecute());
+        await _run.CompareAsync();
+        Assert.All(_run.Rows, r => Assert.Equal("", r.ResultText));
+        _run.IsStopped = true;
+        Assert.True(_run.StartCommand.CanExecute());
         // 密碼不可出現在畫面或記錄
         Assert.All(Directory.GetFiles(_folder.File("logs")), f => Assert.DoesNotContain("8642", File.ReadAllText(f)));
         Assert.All(_run.Log, l => Assert.DoesNotContain("8642", l));
@@ -85,6 +96,8 @@ public class RunViewModelTests : IDisposable
         await _run.StartAsync();
         Assert.True(_run.IsFailure);
         Assert.Single(Logs("failed"));
+        Assert.Equal("✕ bad", _run.Rows[3].ResultText);
+        Assert.True(_run.Rows[1].IsCorrect);
         Assert.True(_run.RestoreCommand.CanExecute());
 
         await _run.RestoreAsync();

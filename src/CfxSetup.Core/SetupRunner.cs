@@ -81,6 +81,20 @@ namespace CfxSetup.Core
                 f.Label, f.AutomationId, f.Type, Read(ui, f.Type, f.AutomationId), Variables.Expand(f.Value, device, setup))).ToList();
         }
 
+        /// <summary>執行結束後讀取實際值供顯示；讀不到的欄位為 null，不影響執行結果。</summary>
+        public static IReadOnlyList<string?> ReadActual(IUiSession ui, IEnumerable<FieldDiff> fields) =>
+            fields.Select(f =>
+            {
+                try
+                {
+                    return (string?)Read(ui, f.Type, f.AutomationId);
+                }
+                catch (CfxFileException)
+                {
+                    return null;
+                }
+            }).ToList();
+
         private static string Read(IUiSession ui, RecipeFieldType type, string automationId) =>
             type == RecipeFieldType.Text ? ui.GetValue(automationId)
             : ui.IsChecked(automationId) ? RecipeField.On : RecipeField.Off;
