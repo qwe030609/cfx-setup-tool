@@ -12,6 +12,7 @@ namespace CfxSetup.ViewModels
         private readonly SieStore _store;
         private readonly IDialogs _dialogs;
         private readonly string _user;
+        private readonly AccessControl? _access;
         private SieConfig? _incoming;
         private string _search = "";
         private string _newLine = "";
@@ -38,29 +39,45 @@ namespace CfxSetup.ViewModels
         public RelayCommand CopyIpCommand { get; }
         public RelayCommand CopyBothCommand { get; }
 
-        public SieLinesViewModel(SieStore store, IDialogs dialogs, Localizer loc, string user = "")
+        public SieLinesViewModel(SieStore store, IDialogs dialogs, Localizer loc, string user = "", AccessControl? access = null)
         {
+            _access = access;
             _user = user;
             _store = store;
             _dialogs = dialogs;
             Loc = loc;
-            ImportCommand = new RelayCommand(Import);
-            ApplyCommand = new RelayCommand(Apply, () => IsPreviewing);
+            ImportCommand = new RelayCommand(Import, () => CanManage);
+            ApplyCommand = new RelayCommand(Apply, () => CanManage && IsPreviewing);
             CancelCommand = new RelayCommand(ClosePreview, () => IsPreviewing);
             ExportCommand = new RelayCommand(Export, () => _store.Current.Lines.Count > 0);
-            PublishCommand = new RelayCommand(Publish, () => !IsLocked && _store.Current.Lines.Count > 0);
-            UnlockCommand = new RelayCommand(Unlock, () => IsLocked);
-            SaveLineCommand = new RelayCommand(SaveLine, () => !IsLocked && NewLine.Trim().Length > 0 && NewIp.Trim().Length > 0);
+            PublishCommand = new RelayCommand(Publish, () => CanEdit && _store.Current.Lines.Count > 0);
+            UnlockCommand = new RelayCommand(Unlock, () => CanManage && IsLocked);
+            SaveLineCommand = new RelayCommand(SaveLine, () => CanEdit && NewLine.Trim().Length > 0 && NewIp.Trim().Length > 0);
 
-            AddCommand = new RelayCommand(EndEdit, () => !IsLocked);   // 清空輸入框並離開修改模式
-            EditCommand = new RelayCommand(BeginEdit, () => !IsLocked && SelectedLine != null);
+            AddCommand = new RelayCommand(EndEdit, () => CanEdit);   // 清空輸入框並離開修改模式
+            EditCommand = new RelayCommand(BeginEdit, () => CanEdit && SelectedLine != null);
             CancelEditCommand = new RelayCommand(EndEdit, () => Editing != null);
-            DeleteCommand = new RelayCommand(Delete, () => !IsLocked && SelectedLine != null);
+            DeleteCommand = new RelayCommand(Delete, () => CanEdit && SelectedLine != null);
             CopyLineCommand = new RelayCommand(() => _dialogs.Copy(SelectedLine!.Line), () => SelectedLine != null);
             CopyIpCommand = new RelayCommand(() => _dialogs.Copy(SelectedLine!.SieIp), () => SelectedLine != null);
             CopyBothCommand = new RelayCommand(() => _dialogs.Copy(SelectedLine!.Line + "\t" + SelectedLine.SieIp), () => SelectedLine != null);
 
             store.Changed += (_, _) => RaiseList();
+            if (access != null)
+            {
+                access.Changed += (_, _) =>
+                {
+                    if (!CanManage)
+                    {
+                        // 離開 T1B 模式時，不留下修改到一半的內容
+                        EndEdit();
+                        ClosePreview();
+                    }
+                    RaiseList();
+                    ImportCommand.Refresh();
+                    ApplyCommand.Refresh();
+                };
+            }
             loc.LanguageChanged += (_, _) =>
             {
                 RaiseList();
@@ -73,7 +90,11 @@ namespace CfxSetup.ViewModels
             .ToList();
 
         public bool IsLocked => _store.IsLocked;
-        public bool IsDraft => !IsLocked;
+
+        /// <summary>只有 T1B 模式可以變更清單，包含發佈；AE 模式只能查看與複製。</summary>
+        public bool CanManage => _access == null || _access.IsT1B;
+        public bool CanEdit => CanManage && !IsLocked;
+        public bool CanUnlock => CanManage && IsLocked;
 
         public string StatusText => _store.Current switch
         {
@@ -134,7 +155,7 @@ namespace CfxSetup.ViewModels
             get => _selectedVersion;
             set
             {
-                if (Set(ref _selectedVersion, value) && value != null)
+                if (Set(ref _selectedVersion, value) && value != null && CanManage)
                     PreviewReplace(value.Config);
             }
         }
@@ -355,7 +376,9 @@ namespace CfxSetup.ViewModels
             Raise(nameof(Summary));
             Raise(nameof(EmptyHint));
             Raise(nameof(IsLocked));
-            Raise(nameof(IsDraft));
+            Raise(nameof(CanManage));
+            Raise(nameof(CanEdit));
+            Raise(nameof(CanUnlock));
             Raise(nameof(StatusText));
             foreach (var command in new[] { PublishCommand, UnlockCommand, AddCommand, EditCommand, DeleteCommand, SaveLineCommand })
                 command.Refresh();

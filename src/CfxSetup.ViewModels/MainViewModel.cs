@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 
 namespace CfxSetup.ViewModels
@@ -18,6 +20,7 @@ namespace CfxSetup.ViewModels
     public sealed class MainViewModel : ObservableObject
     {
         private readonly IDialogs _dialogs;
+        private readonly AccessControl _access;
         private ObservableObject _page;
 
         public Localizer Loc { get; }
@@ -27,14 +30,14 @@ namespace CfxSetup.ViewModels
         public BuilderViewModel Builder { get; }
         public ScanViewModel Scan { get; }
 
-        /// <summary>T1B 模式支援的語言；語言名稱固定以該語言本身顯示。</summary>
+        /// <summary>支援的語言；語言名稱固定以該語言本身顯示。</summary>
         public IReadOnlyList<LanguageOption> Languages { get; } = new[]
         {
             new LanguageOption("zh-TW", "繁體中文"),
             new LanguageOption("en", "English"),
         };
 
-        public MainViewModel(Localizer loc, GenerateViewModel generate, SieLinesViewModel sieLines, RunViewModel run, BuilderViewModel builder, ScanViewModel scan, IDialogs dialogs)
+        public MainViewModel(Localizer loc, GenerateViewModel generate, SieLinesViewModel sieLines, RunViewModel run, BuilderViewModel builder, ScanViewModel scan, IDialogs dialogs, AccessControl access)
         {
             Loc = loc;
             Generate = generate;
@@ -44,7 +47,82 @@ namespace CfxSetup.ViewModels
             Scan = scan;
             _page = generate;
             _dialogs = dialogs;
+            _access = access;
             generate.Generated += (_, e) => OnGenerated(e);
+            LoginCommand = new RelayCommand(Login, () => !IsT1B);
+            LogoutCommand = new RelayCommand(access.Logout, () => IsT1B && access.HasPassword);
+            PasswordCommand = new RelayCommand(ChangePassword, () => IsT1B);
+            access.Changed += (_, _) => OnAccessChanged();
+            loc.LanguageChanged += (_, _) => RaiseMode();
+            if (!IsT1B)
+                IsRunPage = true;
+        }
+
+        public RelayCommand LoginCommand { get; }
+        public RelayCommand LogoutCommand { get; }
+        public RelayCommand PasswordCommand { get; }
+
+        public bool IsT1B => _access.IsT1B;
+        public bool CanLogout => IsT1B && _access.HasPassword;
+        public string ModeText => Loc[IsT1B ? "mode_t1b" : "mode_ae"];
+        public string WindowTitle => Loc["app_title"] + "　" + ModeText;
+        public string PasswordText => Loc[_access.HasPassword ? "password_change" : "password_set"];
+        public string PasswordHint => _access.HasPassword ? "" : Loc["password_missing"];
+
+        private void Login()
+        {
+            string? password = _dialogs.AskPassword(Loc["password_enter"]);
+            if (password != null && !_access.Login(password))
+                _dialogs.ShowError(Loc["password_wrong"]);
+        }
+
+        private void ChangePassword()
+        {
+            string? password = _dialogs.AskPassword(Loc.Format("password_new", AccessControl.MinLength));
+            if (password == null)
+                return;
+            if (password.Length < AccessControl.MinLength)
+            {
+                _dialogs.ShowError(Loc.Format("password_short", AccessControl.MinLength));
+                return;
+            }
+            string? again = _dialogs.AskPassword(Loc["password_again"]);
+            if (again == null)
+                return;
+            if (again != password)
+            {
+                _dialogs.ShowError(Loc["password_mismatch"]);
+                return;
+            }
+            try
+            {
+                _access.SetPassword(password);
+                _dialogs.ShowInfo(Loc["password_saved"]);
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                _dialogs.ShowError(ex.Message);
+            }
+        }
+
+        private void OnAccessChanged()
+        {
+            if (!IsT1B && Page != SieLines)
+                IsRunPage = true;
+            RaiseMode();
+            LoginCommand.Refresh();
+            LogoutCommand.Refresh();
+            PasswordCommand.Refresh();
+        }
+
+        private void RaiseMode()
+        {
+            Raise(nameof(IsT1B));
+            Raise(nameof(CanLogout));
+            Raise(nameof(ModeText));
+            Raise(nameof(WindowTitle));
+            Raise(nameof(PasswordText));
+            Raise(nameof(PasswordHint));
         }
 
         /// <summary>目前顯示的頁面。WPF 依 ViewModel 的型別選擇對應畫面。</summary>
@@ -66,7 +144,7 @@ namespace CfxSetup.ViewModels
         public bool IsGeneratePage
         {
             get => Page == Generate;
-            set { if (value) Page = Generate; }
+            set { if (value && IsT1B) Page = Generate; }
         }
 
         public bool IsSiePage
@@ -110,7 +188,7 @@ namespace CfxSetup.ViewModels
             get => Page == Builder;
             set
             {
-                if (!value || Page == Builder)
+                if (!value || !IsT1B || Page == Builder)
                     return;
                 Page = Builder;
                 if (Builder.Windows.Count == 0)
@@ -123,7 +201,7 @@ namespace CfxSetup.ViewModels
             get => Page == Scan;
             set
             {
-                if (!value || Page == Scan)
+                if (!value || !IsT1B || Page == Scan)
                     return;
                 Page = Scan;
                 Scan.RefreshCommand.Execute();   // 進入頁面時就列出目前的視窗

@@ -19,7 +19,7 @@
       <Button Content="{Binding Loc[sie_add]}" Command="{Binding AddCommand}" Click="FocusLineBox" />
       <Button Content="{Binding Loc[sie_export]}" Command="{Binding ExportCommand}" />
       <TextBlock Text="{Binding Loc[sie_versions]}" VerticalAlignment="Center" Margin="14,0,8,0" />
-      <ComboBox Width="250" Padding="8,6" VerticalAlignment="Center" ItemsSource="{Binding Versions}" SelectedItem="{Binding SelectedVersion}" />
+      <ComboBox Width="250" IsEnabled="{Binding CanManage}" Padding="8,6" VerticalAlignment="Center" ItemsSource="{Binding Versions}" SelectedItem="{Binding SelectedVersion}" />
     </StackPanel>
 
     <Border DockPanel.Dock="Top" BorderThickness="1" CornerRadius="4" Padding="12,7" Margin="0,0,0,10">
@@ -37,15 +37,16 @@
       </Border.Style>
       <DockPanel>
         <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="{Binding Loc[sie_publish]}" Command="{Binding PublishCommand}"
-                Visibility="{Binding IsDraft, Converter={StaticResource Visible}}" />
+                Visibility="{Binding CanEdit, Converter={StaticResource Visible}}" />
         <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="{Binding Loc[sie_unlock]}" Command="{Binding UnlockCommand}"
-                Visibility="{Binding IsLocked, Converter={StaticResource Visible}}" />
+                Visibility="{Binding CanUnlock, Converter={StaticResource Visible}}" />
         <TextBlock Text="{Binding StatusText}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
       </DockPanel>
     </Border>
     <TextBlock DockPanel.Dock="Top" Text="{Binding EmptyHint}" TextWrapping="Wrap" Foreground="#9C2222" Margin="0,0,0,8" />
 
-    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,12,0,0" IsEnabled="{Binding IsDraft}">
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,12,0,0" IsEnabled="{Binding CanEdit}"
+                Visibility="{Binding CanManage, Converter={StaticResource Visible}}">
       <TextBlock Text="{Binding EditTitle}" VerticalAlignment="Center" Margin="0,0,12,0" FontWeight="SemiBold" />
       <TextBlock Text="{Binding Loc[sie_col_line]}" VerticalAlignment="Center" Margin="0,0,6,0" />
       <TextBox x:Name="LineBox" Width="90" Padding="6" Margin="0,0,12,0" Text="{Binding NewLine, UpdateSourceTrigger=PropertyChanged}">

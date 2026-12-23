@@ -45,6 +45,12 @@ namespace CfxSetup.App
             return dialog.ShowDialog() == WinForms.DialogResult.OK ? dialog.SelectedPath : null;
         }
 
+        public string? AskPassword(string message)
+        {
+            var window = new PasswordWindow(_loc["app_title"], message, _loc["ok"], _loc["sie_cancel"]) { Owner = Application.Current.MainWindow };
+            return window.ShowDialog() == true ? window.Password : null;
+        }
+
         public void Copy(string text)
         {
             try

@@ -13,6 +13,8 @@ namespace CfxSetup.ViewModels
         string? SaveJsonFile(string suggestedName);
         string? SaveTextFile(string suggestedName);
         string? PickFolder(string current);
+        /// <summary>輸入內容不會顯示在畫面上。取消時回傳 null。</summary>
+        string? AskPassword(string message);
         void Copy(string text);
         bool Confirm(string message);
         void ShowError(string message);

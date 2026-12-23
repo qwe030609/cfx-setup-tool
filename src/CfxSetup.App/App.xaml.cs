@@ -53,11 +53,12 @@ namespace CfxSetup.App
             var recipes = new RecipeStore(Path.Combine(BaseFolder, "recipes"));
             var connector = new FlaUiConnector();
             var scanner = new FlaUiWindowScanner();
-            _main = new MainViewModel(loc, generate, new SieLinesViewModel(store, dialogs, loc, Environment.UserName + "@" + Environment.MachineName),
+            var access = new AccessControl(Path.Combine(BaseFolder, "t1b_password.json"));
+            _main = new MainViewModel(loc, generate, new SieLinesViewModel(store, dialogs, loc, Environment.UserName + "@" + Environment.MachineName, access),
                 new RunViewModel(recipes, connector, dialogs, loc,
                     LocalNames, Path.Combine(BaseFolder, "logs")),
                 new BuilderViewModel(scanner, connector, recipes, dialogs, loc),
-                new ScanViewModel(scanner, dialogs, loc), dialogs);
+                new ScanViewModel(scanner, dialogs, loc), dialogs, access);
             MainWindow = new MainWindow { DataContext = _main };
             MainWindow.Show();
         }

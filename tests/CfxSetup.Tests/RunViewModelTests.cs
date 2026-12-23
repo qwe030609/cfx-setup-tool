@@ -134,7 +134,7 @@ public class RunViewModelTests : IDisposable
     }
 
     private MainViewModel Main(GenerateViewModel generate, SieStore store) => new(TestData.Loc(), generate,
-        new SieLinesViewModel(store, _dialogs, TestData.Loc()), _run, new BuilderViewModel(new NoScanner(), _machine, new RecipeStore(_folder.File("recipes")), _dialogs, TestData.Loc()), new ScanViewModel(new NoScanner(), _dialogs, TestData.Loc()), _dialogs);
+        new SieLinesViewModel(store, _dialogs, TestData.Loc()), _run, new BuilderViewModel(new NoScanner(), _machine, new RecipeStore(_folder.File("recipes")), _dialogs, TestData.Loc()), new ScanViewModel(new NoScanner(), _dialogs, TestData.Loc()), _dialogs, new AccessControl(_folder.File("password.json")));
 
     private sealed class NoScanner : IWindowScanner
     {
