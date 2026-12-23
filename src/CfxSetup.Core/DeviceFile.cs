@@ -4,6 +4,19 @@ using Newtonsoft.Json.Linq;
 
 namespace CfxSetup.Core
 {
+    /// <summary>「產生設定檔」加入的內容。</summary>
+    public sealed class DeviceSetup
+    {
+        public string MachineType { get; }
+        public AmqpEndpoint Sie { get; }
+
+        public DeviceSetup(string machineType, AmqpEndpoint sie)
+        {
+            MachineType = machineType;
+            Sie = sie;
+        }
+    }
+
     /// <summary>從設備平台匯出的機台 JSON。保留完整內容，輸出時只加上 cfxSetup。</summary>
     public sealed class DeviceFile
     {
@@ -19,6 +32,9 @@ namespace CfxSetup.Core
         public string LineName { get; }
         public string Alias { get; }
 
+        /// <summary>null 表示這是原始檔，或 cfxSetup 內容不正確。</summary>
+        public DeviceSetup? Setup { get; }
+
         /// <summary>handle 的最後一段，例如 CFX.X00.OT00000001 的 OT00000001。</summary>
         public string EquipmentId => Handle.Split('.').Last();
 
@@ -32,6 +48,11 @@ namespace CfxSetup.Core
             NetworkUri = Required("syncConfig.cfxEndpoint.networkUri");
             LineName = Optional("device.additionalProps.line_name");
             Alias = Optional("device.additionalProps.alias");
+
+            string machineType = Optional("cfxSetup.machineType");
+            var sie = AmqpEndpoint.Parse(Optional("cfxSetup.sieRemoteUrl"));
+            if (_json.SelectToken("cfxSetup.schemaVersion") is JValue { Value: 1L } && MachineTypes.All.Contains(machineType) && sie != null)
+                Setup = new DeviceSetup(machineType, sie);
         }
 
         public static DeviceFile Load(string path) => Parse(path, File.ReadAllText(path));

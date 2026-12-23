@@ -6,6 +6,7 @@
 
 - **產生設定檔**：批次加入平台匯出的 JSON，自動判斷機台類型與 SIE，輸出加上 `cfxSetup` 的檔案。原始檔不會被修改。
 - **SIE 線體清單**：匯入 `sie_config.json`，先預覽新增、變更與保留的線體，再套用。更新前會自動備份。
+- **執行設定**：比對機台程式的目前值與新值，填寫、讀回核對後才按按鈕。直接操作指定的元素，不使用滑鼠、鍵盤或座標。
 - **視窗掃描**：列出目標視窗的所有元素與 AutomationId，供建立 recipe 使用。只讀取，不操作；密碼欄位不會讀出內容。
 - 介面支援繁體中文與英文。文字在 `lang/*.json`，修改後重開程式即可，不需重新編譯。
 
@@ -33,6 +34,16 @@ dotnet test
 | `CfxSetup.App` | WPF 畫面與語言檔。`App.xaml.cs` 負責組裝所有物件 |
 | `CfxSetup.Tests` | 自動化測試 |
 
+## Recipe
+
+每種機台一份，放在執行檔旁的 `recipes/`。格式見 `samples/recipe.sample.json`：
+
+- `mustBeChecked`：執行前必須已勾選，工具不會代為勾選
+- `fields`：要填寫的欄位，`value` 可用 `{handle}`、`{equipmentId}`、`{networkUri}`、`{localHost}`、`{localPort}`、`{sieUrl}`、`{sieHost}`、`{siePort}`
+- `actions`：欄位全部核對正確後，依序執行的 `click`、`waitChecked`、`waitUnchecked`
+
+每次執行前會將原值備份到 `logs/`。
+
 ## 內部資訊
 
-真實的 `sie_config.json` 與 `CFX.*.json` 含內部網路資訊，已列入 `.gitignore`。`samples/` 內為虛構資料。
+真實的 `sie_config.json`、`CFX.*.json`、`recipes/` 與 `logs/` 含內部資訊，已列入 `.gitignore`。`samples/` 內為虛構資料。

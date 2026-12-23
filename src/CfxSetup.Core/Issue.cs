@@ -47,6 +47,24 @@ namespace CfxSetup.Core
         public const string DuplicateHost = "E-109";
         public const string OutputIsSourceFolder = "E-110";
         public const string InvalidSieConfig = "E-111";
+        public const string NoSetup = "E-301";
+        public const string NoRecipe = "E-302";
+        public const string InvalidRecipe = "E-303";
+        public const string WrongComputer = "E-304";
+        public const string WindowNotFound = "E-305";
+        public const string MultipleWindows = "E-306";
+        public const string ElementNotFound = "E-307";
+        public const string MultipleElements = "E-308";
+        public const string ElementDisabled = "E-309";
+        public const string MustBeChecked = "E-310";
+        public const string ReadBackMismatch = "E-311";
+        public const string UnexpectedWindow = "E-312";
+        public const string WaitTimeout = "E-313";
+        public const string Cancelled = "E-314";
+        public const string AccessDenied = "E-315";
+        public const string ValuesChanged = "E-316";
+        public const string LogFailed = "E-317";
+        public const string UiError = "E-318";
         public const string LineDiffers = "W-201";
     }
 }

@@ -1,12 +1,18 @@
 using System.Windows;
 using System.Windows.Controls;
+using CfxSetup.ViewModels;
 
 namespace CfxSetup.App
 {
     // 畫面只負責顯示，所有邏輯都在 ViewModel
     public partial class MainWindow : Window
     {
-        public MainWindow() => InitializeComponent();
+        public MainWindow()
+        {
+            InitializeComponent();
+            // 執行到一半關閉，機台可能停在已斷線的狀態，所以要先停止或等它完成
+            Closing += (_, e) => e.Cancel = DataContext is MainViewModel { Run: { IsBusy: true } };
+        }
     }
 
     public partial class GenerateView : UserControl
@@ -17,6 +23,11 @@ namespace CfxSetup.App
     public partial class SieLinesView : UserControl
     {
         public SieLinesView() => InitializeComponent();
+    }
+
+    public partial class RunView : UserControl
+    {
+        public RunView() => InitializeComponent();
     }
 
     public partial class ScanView : UserControl

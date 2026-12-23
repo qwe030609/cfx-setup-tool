@@ -1,5 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using System.Windows;
 using CfxSetup.Automation;
 using CfxSetup.Core;
@@ -40,9 +45,23 @@ namespace CfxSetup.App
 
             var generate = new GenerateViewModel(store, dialogs, loc) { OutputFolder = _settings.OutputFolder };
             _main = new MainViewModel(loc, generate, new SieLinesViewModel(store, dialogs, loc),
+                new RunViewModel(new RecipeStore(Path.Combine(BaseFolder, "recipes")), new FlaUiConnector(), dialogs, loc,
+                    LocalNames, Path.Combine(BaseFolder, "logs")),
                 new ScanViewModel(new FlaUiWindowScanner(), dialogs, loc));
             MainWindow = new MainWindow { DataContext = _main };
             MainWindow.Show();
+        }
+
+        /// <summary>這台電腦的名稱與所有 IPv4 位址。</summary>
+        private static IReadOnlyCollection<string> LocalNames()
+        {
+            var names = new List<string> { Environment.MachineName, Dns.GetHostName() };
+            names.AddRange(NetworkInterface.GetAllNetworkInterfaces()
+                .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback)
+                .SelectMany(n => n.GetIPProperties().UnicastAddresses)
+                .Where(a => a.Address.AddressFamily == AddressFamily.InterNetwork)
+                .Select(a => a.Address.ToString()));
+            return names;
         }
 
         protected override void OnExit(ExitEventArgs e)

@@ -39,6 +39,7 @@
         <StackPanel>
           <RadioButton Style="{StaticResource Nav}" Content="{Binding Loc[nav_generate]}" IsChecked="{Binding IsGeneratePage}" />
           <RadioButton Style="{StaticResource Nav}" Content="{Binding Loc[nav_sie]}" IsChecked="{Binding IsSiePage}" />
+          <RadioButton Style="{StaticResource Nav}" Content="{Binding Loc[nav_run]}" IsChecked="{Binding IsRunPage}" />
           <RadioButton Style="{StaticResource Nav}" Content="{Binding Loc[nav_scan]}" IsChecked="{Binding IsScanPage}" />
         </StackPanel>
       </DockPanel>
