@@ -46,6 +46,7 @@ namespace CfxSetup.Core
         public const string DuplicateHandle = "E-108";
         public const string DuplicateHost = "E-109";
         public const string InvalidSieConfig = "E-111";
+        public const string NotCfxEndpoint = "E-112";
         public const string NoSetup = "E-301";
         public const string NoRecipe = "E-302";
         public const string InvalidRecipe = "E-303";

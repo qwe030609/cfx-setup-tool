@@ -96,6 +96,7 @@
   "E-108": "Duplicate handle {0}",
   "E-109": "Duplicate host name {0}",
   "E-111": "{0} is not a valid SIE config. Check {1}",
+  "E-112": "{0} is a PLC device file. Download the CFX-ENDPOINT entry instead (file name starts with CFX.)",
   "E-301": "{0} has no SIE information. Process it with \"Generate config\" first.",
   "E-302": "No single recipe for {0} ({1} found). Check the recipes folder.",
   "E-303": "Invalid recipe: {0} ({1})",

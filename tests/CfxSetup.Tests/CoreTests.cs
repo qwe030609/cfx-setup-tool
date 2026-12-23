@@ -111,6 +111,8 @@ public class CoreTests
     [InlineData("{} trailing", "E-101")]
     [InlineData("{\"a\":1,\"a\":2}", "E-101")]
     [InlineData("{}", "E-102")]
+    [InlineData("{\"device\":{\"name\":\"PLC.X00.OT00000001\"}}", "E-112")]
+    [InlineData("{\"device\":{\"name\":\"X\"},\"syncConfig\":{\"protocol\":\"PLC\"}}", "E-112")]
     public void 讀檔失敗會說明原因(string text, string code) =>
         Assert.Equal(code, Assert.Throws<CfxFileException>(() => DeviceFile.Parse("/a.json", text)).Issue.Code);
 

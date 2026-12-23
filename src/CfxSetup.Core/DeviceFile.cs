@@ -42,6 +42,13 @@ namespace CfxSetup.Core
         {
             Path = path;
             _json = json;
+
+            // 同一台設備在平台上可能有 PLC 與 CFX-ENDPOINT 兩筆。依內容判斷，不看檔名
+            string protocol = Optional("syncConfig.protocol");
+            if ((protocol.Length > 0 && protocol != "CFX-ENDPOINT")
+                || Optional("device.name").StartsWith("PLC.", System.StringComparison.OrdinalIgnoreCase))
+                throw new CfxFileException(IssueCodes.NotCfxEndpoint, FileName);
+
             Name = Required("device.name");
             Handle = Required("syncConfig.cfxEndpoint.handle");
             PropsHandle = Required("device.additionalProps.handle");
