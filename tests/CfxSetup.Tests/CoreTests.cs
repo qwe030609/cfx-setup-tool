@@ -84,8 +84,7 @@ public class CoreTests
         Assert.Equal(new[] { "E-105" }, Codes(TestData.Item(Sie, uri: "HOST:30100")));
         Assert.Equal(new[] { "E-106" }, Codes(TestData.Item(Sie, alias: "Auto Burn-in Machine")));
         Assert.Equal(new[] { "E-107" }, Codes(TestData.Item(Sie, line: "L99")));
-        var renamed = new ConfigItem(DeviceFile.Parse("/in/other.json", TestData.Json()), Sie);
-        Assert.Equal(new[] { "E-104" }, Codes(renamed));
+        Assert.Equal(new[] { "E-104" }, Codes(TestData.Item(Sie, "OT1/../../x", host: "HOSTA")));
     }
 
     [Fact]
@@ -122,6 +121,18 @@ public class CoreTests
         var batch = new[] { TestData.Item(Sie), TestData.Item(Sie, "OT00000002", line: "L99") };
         Assert.Throws<CfxFileException>(() => ConfigBatch.Write(batch, Sie, folder.Path));
         Assert.Empty(Directory.GetFiles(folder.Path));
+    }
+
+    [Fact]
+    public void 不檢查原始檔名_輸出以設備代號命名()
+    {
+        using var folder = new TempFolder();
+        var batch = new[] { "OT00000001", "OT00000002" }
+            .Select(id => new ConfigItem(DeviceFile.Parse($"/in/{id}/下載 (1).json", TestData.Json(id)), Sie)).ToList();
+        Assert.All(batch, i => Assert.Empty(ConfigBatch.Validate(i, batch)));
+        ConfigBatch.Write(batch, Sie, folder.Path);
+        Assert.Equal(new[] { "CFX.X00.OT00000001.json", "CFX.X00.OT00000002.json" },
+            Directory.GetFiles(folder.Path).Select(f => Path.GetFileName(f)).Order());
     }
 
     [Fact]

@@ -48,7 +48,7 @@
   "E-101": "{0} is not a valid JSON file",
   "E-102": "{0} is missing field {1}",
   "E-103": "Handles do not match: name={0}, additionalProps.handle={1}, cfxEndpoint.handle={2}",
-  "E-104": "File name should be {0}",
+  "E-104": "Invalid handle: {0}",
   "E-105": "networkUri must be amqp://host:port, but is {0}",
   "E-106": "Unknown machine type (alias: {0}). Please select one.",
   "E-107": "Line {0} is not in the SIE list. Select a line or update the list.",

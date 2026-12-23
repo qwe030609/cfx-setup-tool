@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 
 namespace CfxSetup.Core
 {
@@ -22,6 +23,8 @@ namespace CfxSetup.Core
 
     public static class ConfigBatch
     {
+        private static readonly Regex HandlePattern = new Regex(@"\A[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)+\z", RegexOptions.CultureInvariant);
+
         /// <summary>檢查其中一台；重複項目需要和整批比較。</summary>
         public static IReadOnlyList<Issue> Validate(ConfigItem item, IReadOnlyCollection<ConfigItem> batch)
         {
@@ -31,8 +34,9 @@ namespace CfxSetup.Core
             if (device.Name != device.Handle || device.PropsHandle != device.Handle)
                 issues.Add(Issue.Error(IssueCodes.HandleMismatch, device.Name, device.PropsHandle, device.Handle));
 
-            if (!string.Equals(Path.GetFileNameWithoutExtension(device.Path), device.Handle, StringComparison.OrdinalIgnoreCase))
-                issues.Add(Issue.Error(IssueCodes.FileNameMismatch, device.Handle + ".json"));
+            // 設備代號會成為輸出檔名，所以只接受安全的字元
+            if (!HandlePattern.IsMatch(device.Handle))
+                issues.Add(Issue.Error(IssueCodes.InvalidHandle, device.Handle));
 
             var local = AmqpEndpoint.Parse(device.NetworkUri);
             if (local == null)
@@ -56,8 +60,9 @@ namespace CfxSetup.Core
             return issues;
         }
 
+        /// <summary>輸出檔名一律用設備代號，不受原始檔名影響；同一批不會有相同代號，所以不會互相覆蓋。</summary>
         public static string OutputPath(ConfigItem item, string folder) =>
-            Path.Combine(folder, item.Device.FileName);
+            Path.Combine(folder, item.Device.Handle + ".json");
 
         /// <summary>輸出整批檔案。任何一台有錯誤，或輸出位置會蓋掉原始檔時，都不會寫入任何檔案。</summary>
         public static IReadOnlyList<string> Write(IReadOnlyCollection<ConfigItem> batch, SieConfig sie, string folder)

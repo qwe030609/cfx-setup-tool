@@ -39,7 +39,7 @@ namespace CfxSetup.Core
         public const string InvalidJson = "E-101";
         public const string MissingField = "E-102";
         public const string HandleMismatch = "E-103";
-        public const string FileNameMismatch = "E-104";
+        public const string InvalidHandle = "E-104";
         public const string InvalidNetworkUri = "E-105";
         public const string MachineTypeRequired = "E-106";
         public const string LineRequired = "E-107";
