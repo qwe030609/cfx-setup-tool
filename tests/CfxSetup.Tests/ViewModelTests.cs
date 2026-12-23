@@ -255,6 +255,17 @@ public class ViewModelTests : IDisposable
     }
 
     [Fact]
+    public void 只保留最近三個版本_不刪除其他檔案()
+    {
+        string other = _out.Write("sie_config.mine.bak.json", "{}");
+        for (int i = 1; i <= 6; i++)
+            _store.Update(TestData.Sie(("L01", "192.0.2." + i)));
+        Assert.Equal(new[] { "192.0.2.5", "192.0.2.4", "192.0.2.3" }, _store.GetVersions().Select(v => v.Config.Lines[0].SieIp));
+        Assert.Equal(4, Directory.GetFiles(_out.Path, "sie_config.*.bak.json").Length);
+        Assert.True(File.Exists(other));   // 檔名不是工具產生的格式
+    }
+
+    [Fact]
     public void 取消還原預覽_清單不變()
     {
         Select("L01");
