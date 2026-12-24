@@ -29,6 +29,7 @@ namespace CfxSetup.App
         protected override void OnStartup(StartupEventArgs e)
         {
             base.OnStartup(e);
+            DownloadMark.RemoveFromOwnFiles(BaseFolder);
 
             _settings = AppSettings.Load(SettingsPath);
             var loc = Localizer.Load(Path.Combine(BaseFolder, "lang"));
