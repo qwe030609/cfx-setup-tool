@@ -162,6 +162,25 @@ public class BuilderTests : IDisposable
     }
 
     [Fact]
+    public void 流程_沒有連線時掃描_仍會先斷線再填寫()
+    {
+        var plan = Plan(E("Edit", "h", value: "CFX.X00.OT00000001"), E("Button", "c", "Connect", y: 40), Disabled(E("Button", "d", "Disconnect", x: 150, y: 40)));
+        Assert.Equal("Click:d? WaitEnabled:c", Steps(plan.Before));
+        Assert.Equal("Click:c WaitEnabled:d", Steps(plan.After));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void 由主機與埠號組成的停用網址_不填寫(bool connected)
+    {
+        ElementInfo Input(string id, string value, int y) => connected ? Disabled(E("Edit", id, value: value, y: y)) : E("Edit", id, value: value, y: y);
+        var found = Find(Window(Input("host", "HOST000001", 0), Input("port", "30100", 40),
+            Disabled(E("Edit", "url", value: "amqp://HOST000001:30100", y: 80))));
+        Assert.Equal(new[] { "{localHost}", "{localPort}", "" }, found.Select(c => c.Suggestion));
+    }
+
+    [Fact]
     public void 流程_獨立的CFX小視窗_連線中欄位停用且有兩組連線()
     {
         var plan = Plan(Disabled(E("Edit", "h", value: "CFX.X00.OT00000001", y: 0)), Disabled(E("Edit", "s", value: "192.0.2.10", y: 40)),

@@ -145,7 +145,17 @@ namespace CfxSetup.Core
                     ? known?.Find(text) ?? Suggest(current, variables) : "";
                 result.Add(new Candidate(kind, text, locator, current, element.IsEnabled, suggestion, element.Bounds));
             }
-            return result;
+            return result.Select(c => IsComputed(c, result)
+                ? new Candidate(c.Kind, c.Label, c.Locator, c.Current, c.IsEnabled, "", c.Bounds) : c).ToList();
+        }
+
+        /// <summary>主機與埠號另有欄位時，停用的網址欄位是程式自己組出來的，寫不進去也不需要寫。</summary>
+        private static bool IsComputed(Candidate field, List<Candidate> all)
+        {
+            bool Has(string variable) => all.Any(c => c.Suggestion == variable);
+            return !field.IsEnabled
+                && ((field.Suggestion == "{networkUri}" && Has("{localHost}") && Has("{localPort}"))
+                    || (field.Suggestion == "{sieUrl}" && Has("{sieHost}") && Has("{siePort}")));
         }
 
         /// <summary>目前值剛好等於某個變數時才建議；同一個值對應多個變數時不猜。</summary>

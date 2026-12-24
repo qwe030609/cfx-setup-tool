@@ -60,8 +60,9 @@ namespace CfxSetup.Core
             // 沒有狀態勾選框時，如果兩個按鈕剛好只有一個能按，就能由按鈕看出目前是否連線
             bool byButtons = connected == null && connect != null && disconnect != null && connect.IsEnabled != disconnect.IsEnabled;
 
-            // 欄位目前不能編輯，通常是因為連線中，要先斷線才能填寫
-            bool disconnectFirst = disconnect != null && fields.Any(f => !f.IsEnabled);
+            // 欄位目前不能編輯，通常是因為連線中，要先斷線才能填寫。
+            // 以按鈕判斷時一律先斷線：掃描時可能剛好沒有連線，看不出連線中欄位會停用
+            bool disconnectFirst = disconnect != null && (byButtons || fields.Any(f => !f.IsEnabled));
             if (disconnectFirst)
                 AddDisconnect(plan.Before, disconnect!, connected, byButtons ? connect : null);
             if (save != null)
