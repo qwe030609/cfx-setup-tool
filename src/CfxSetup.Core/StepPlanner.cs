@@ -29,6 +29,7 @@ namespace CfxSetup.Core
         public const string NoStatus = "plan_no_status";
         public const string ButtonStatus = "plan_button_status";
         public const string Restart = "plan_restart";
+        public const string CanRestart = "plan_can_restart";
 
         private static readonly string[] SaveNames =
         {
@@ -92,6 +93,21 @@ namespace CfxSetup.Core
                 plan.Notes.Add(NoAction);
             }
             return plan;
+        }
+
+        /// <summary>
+        /// 只有 3D AOI 的 CFXService 是獨立的小程式，重新啟動不會影響設備動作；其他機台一律不提供。
+        /// </summary>
+        public static RecipeRestart? PlanRestart(string machineType, IReadOnlyList<Candidate> candidates)
+        {
+            if (machineType != MachineTypes.Aoi3D)
+                return null;
+            string? Id(string name)
+            {
+                var found = candidates.Where(c => c.Kind == CandidateKind.Text && c.Locator != null && Normalize(c.Label) == name).ToList();
+                return found.Count == 1 ? found[0].Locator : null;
+            }
+            return new RecipeRestart { ListenIpId = Id("tcpserverip"), ListenPortId = Id("tcpserverport") };
         }
 
         private static void PlanEnable(StepPlan plan, List<Candidate> usable)

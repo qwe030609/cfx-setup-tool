@@ -64,7 +64,7 @@ namespace CfxSetup.App
             }
             var access = new AccessControl(Path.Combine(BaseFolder, "t1b_password.json"));
             _main = new MainViewModel(loc, generate, new SieLinesViewModel(store, dialogs, loc, Environment.UserName + "@" + Environment.MachineName, access),
-                new RunViewModel(recipes, connector, dialogs, loc,
+                new RunViewModel(recipes, connector, new WindowsProgramHost(), dialogs, loc,
                     LocalNames, Path.Combine(BaseFolder, "logs")),
                 new TemplateViewModel(store, dialogs, loc, Environment.MachineName),
                 new BuilderViewModel(scanner, connector, recipes, dialogs, loc, labels),

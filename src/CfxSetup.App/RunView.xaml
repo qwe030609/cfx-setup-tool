@@ -4,6 +4,7 @@
              xmlns:local="clr-namespace:CfxSetup.App">
   <UserControl.Resources>
     <local:BindingProxy x:Key="Vm" Data="{Binding}" />
+    <BooleanToVisibilityConverter x:Key="Visible" />
   </UserControl.Resources>
   <DockPanel>
     <TextBlock DockPanel.Dock="Top" Style="{StaticResource PageTitle}" Text="{Binding Loc[run_title]}" />
@@ -53,6 +54,8 @@
       <Button Style="{StaticResource PrimaryButton}" Content="{Binding Loc[run_start]}" Command="{Binding StartCommand}" />
       <Button Content="{Binding Loc[run_stop]}" Command="{Binding StopCommand}" />
       <Button Content="{Binding Loc[run_restore]}" Command="{Binding RestoreCommand}" />
+      <Button Content="{Binding RestartText}" Command="{Binding RestartCommand}"
+              Visibility="{Binding CanRestart, Converter={StaticResource Visible}}" />
     </StackPanel>
     <TextBlock DockPanel.Dock="Top" Text="{Binding ResultText}" TextWrapping="Wrap" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,8">
       <TextBlock.Style>

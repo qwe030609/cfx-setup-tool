@@ -55,8 +55,13 @@ namespace CfxSetup.Automation
         /// <summary>視窗所屬程式的完整路徑；沒有權限時為 null。</summary>
         public static string? ExePath(IntPtr window)
         {
-            const uint QueryLimitedInformation = 0x1000;
             GetWindowThreadProcessId(window, out int id);
+            return ExePathOf(id);
+        }
+
+        public static string? ExePathOf(int id)
+        {
+            const uint QueryLimitedInformation = 0x1000;
             IntPtr process = OpenProcess(QueryLimitedInformation, false, id);
             if (process == IntPtr.Zero)
                 return null;

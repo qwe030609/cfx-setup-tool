@@ -74,6 +74,16 @@ namespace CfxSetup.Core
         public RecipeOpen? Open { get; set; }
     }
 
+    /// <summary>
+    /// 允許由工具重新啟動機台的 CFX 程式。只能用在獨立的 CFX 小程式，不可用在機台主程式。
+    /// 兩個欄位用來在關閉前讀出程式要監聽的位址；視窗上沒有時可以省略。
+    /// </summary>
+    public sealed class RecipeRestart
+    {
+        public string? ListenIpId { get; set; }
+        public string? ListenPortId { get; set; }
+    }
+
     /// <summary>一種機台的設定流程：填寫欄位並讀回核對後，才依序執行 Actions。</summary>
     public sealed class Recipe
     {
@@ -86,6 +96,9 @@ namespace CfxSetup.Core
         /// <summary>填寫欄位之前要執行的步驟，例如連線中無法編輯時先斷線。</summary>
         public List<RecipeAction> Before { get; set; } = new List<RecipeAction>();
         public bool RequiresRestart { get; set; }
+
+        /// <summary>null 表示這種機台不提供重新啟動。</summary>
+        public RecipeRestart? Restart { get; set; }
 
         private static readonly JsonSerializerSettings Settings = new JsonSerializerSettings
         {

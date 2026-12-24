@@ -52,6 +52,7 @@ namespace CfxSetup.ViewModels
     {
         private readonly RecipeStore _recipes;
         private readonly IUiConnector _connector;
+        private readonly IProgramHost _host;
         private readonly IDialogs _dialogs;
         private readonly Func<IReadOnlyCollection<string>> _localNames;
         private readonly string _logFolder;
@@ -80,13 +81,15 @@ namespace CfxSetup.ViewModels
         public RelayCommand StartCommand { get; }
         public RelayCommand StopCommand { get; }
         public RelayCommand RestoreCommand { get; }
+        public RelayCommand RestartCommand { get; }
 
         /// <param name="localNames">這台電腦的名稱與 IP，用來確認檔案沒有拿錯。</param>
-        public RunViewModel(RecipeStore recipes, IUiConnector connector, IDialogs dialogs, Localizer loc,
+        public RunViewModel(RecipeStore recipes, IUiConnector connector, IProgramHost host, IDialogs dialogs, Localizer loc,
             Func<IReadOnlyCollection<string>> localNames, string logFolder, Action<int>? delay = null)
         {
             _recipes = recipes;
             _connector = connector;
+            _host = host;
             _dialogs = dialogs;
             _localNames = localNames;
             _logFolder = logFolder;
@@ -97,6 +100,7 @@ namespace CfxSetup.ViewModels
             StartCommand = new RelayCommand(async () => await StartAsync(), () => !IsBusy && IsStopped && _isCompared);
             StopCommand = new RelayCommand(() => _cancel?.Cancel(), () => IsBusy && _cancel != null);
             RestoreCommand = new RelayCommand(async () => await RestoreAsync(), () => !IsBusy && _backup.Any(f => f.Changed));
+            RestartCommand = new RelayCommand(async () => await RestartAsync(), () => !IsBusy && CanRestart);
             loc.LanguageChanged += (_, _) => RaiseAll();
         }
 
@@ -333,6 +337,100 @@ namespace CfxSetup.ViewModels
             return ExecuteAsync(_backup.Select(f => f.Reverse()).ToList(), !_backupNeedsButtons, isRestore: true);
         }
 
+        /// <summary>recipe 允許時才顯示重新啟動的按鈕。</summary>
+        public bool CanRestart => _recipe?.Restart != null;
+        public string RestartText => Loc.Format("run_restart", _recipe?.Window.Process ?? "");
+
+        /// <summary>重新啟動機台的 CFX 程式。視窗讀不到（卡住、開了兩個）時也能執行。</summary>
+        public async Task RestartAsync()
+        {
+            string process = _recipe!.Window.Process;
+            IsBusy = true;
+            string? listenIp = null;
+            int? listenPort = null;
+            bool addressMissing;
+            try
+            {
+                addressMissing = await Task.Run(() =>
+                {
+                    ReadListenAddress(out listenIp, out listenPort);
+                    return ProgramRestarter.IsAddressMissing(_host, listenIp);
+                });
+            }
+            finally
+            {
+                IsBusy = false;
+            }
+            string question = (addressMissing ? Loc.Format("restart_no_address", listenIp!) + Environment.NewLine + Environment.NewLine : "")
+                + Loc.Format("restart_confirm", process);
+            if (!_dialogs.Confirm(question))
+                return;
+
+            _isCompared = false;
+            IsStopped = false;
+            ClearResult();
+            Log.Clear();
+            IsBusy = true;
+            var history = new List<RunEvent>();
+            var progress = new Progress<RunEvent>(e => Log.Add(Loc.Format(e.Key, e.Args)));
+            Issue? error = null;
+            try
+            {
+                var ports = new List<int>();
+                if (AmqpEndpoint.Parse(_device!.NetworkUri) is { } local)
+                    ports.Add(local.Port);
+                if (listenPort != null)
+                    ports.Add(listenPort.Value);
+                await Task.Run(() => new ProgramRestarter(_host, e =>
+                {
+                    history.Add(e);
+                    ((IProgress<RunEvent>)progress).Report(e);
+                }, _delay).Restart(process, ports.Distinct().ToList(), listenPort));
+            }
+            catch (CfxFileException ex)
+            {
+                error = ex.Issue;
+            }
+            finally
+            {
+                IsBusy = false;
+            }
+
+            TrySaveLog("restart", Array.Empty<FieldDiff>(), history, error);
+            if (error != null)
+            {
+                ShowFailure(error);
+                return;
+            }
+            await CompareAsync();   // 重新開啟後，欄位要重新讀取
+            if (IsFailure)
+                return;
+            _succeeded = true;
+            ResultText = "✓ " + Loc.Format("restart_done", process);
+            RaiseAll();
+        }
+
+        /// <summary>讀不到時不擋住重新啟動，只是少了位址檢查。</summary>
+        private void ReadListenAddress(out string? ip, out int? port)
+        {
+            ip = null;
+            port = null;
+            var restart = _recipe!.Restart!;
+            if (restart.ListenIpId == null && restart.ListenPortId == null)
+                return;
+            try
+            {
+                using var ui = _connector.Connect(_recipe.Window);
+                ip = restart.ListenIpId == null ? null : ui.GetValue(restart.ListenIpId);
+                if (restart.ListenPortId != null && int.TryParse(ui.GetValue(restart.ListenPortId), out int value))
+                    port = value;
+            }
+            catch (CfxFileException)
+            {
+                // 視窗卡住或開了兩個時會讀不到，這正是需要重新啟動的時候
+            }
+        }
+
         private async Task ExecuteAsync(IReadOnlyList<FieldDiff> fields, bool fieldsOnly, bool isRestore)
         {
             bool allowOffline = AllowOffline;
@@ -407,9 +505,14 @@ namespace CfxSetup.ViewModels
                 ShowFailure(result.Error, result.ButtonsPressed);
             }
 
+            TrySaveLog(result.NotConnected ? "offline" : result.Error == null ? "ok" : "failed", fields, history, result.Error);
+        }
+
+        private void TrySaveLog(string kind, IReadOnlyList<FieldDiff> fields, List<RunEvent> history, Issue? error)
+        {
             try
             {
-                SaveLog(result.NotConnected ? "offline" : result.Error == null ? "ok" : "failed", fields, history, result.Error);
+                SaveLog(kind, fields, history, error);
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
@@ -435,7 +538,8 @@ namespace CfxSetup.ViewModels
         private void ShowFailure(Issue issue, bool buttonsPressed = false)
         {
             _succeeded = false;
-            ResultText = "✕ " + Loc.Format(issue) + (buttonsPressed ? Environment.NewLine + Loc["run_partly_applied"] : "");
+            ResultText = "✕ " + Loc.Format(issue) + (buttonsPressed ? Environment.NewLine + Loc["run_partly_applied"] : "")
+                + (CanRestart && issue.Code == IssueCodes.WaitTimeout ? Environment.NewLine + Loc.Format("run_try_restart", RestartText) : "");
             RaiseAll();
         }
 
@@ -462,6 +566,9 @@ namespace CfxSetup.ViewModels
             StartCommand.Refresh();
             StopCommand.Refresh();
             RestoreCommand.Refresh();
+            Raise(nameof(CanRestart));
+            Raise(nameof(RestartText));
+            RestartCommand.Refresh();
         }
     }
 }

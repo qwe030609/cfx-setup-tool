@@ -39,7 +39,7 @@ public class AccessTests : IDisposable
         var recipes = new RecipeStore(_folder.File("recipes"));
         var machine = new FakeMachine();
         return new MainViewModel(loc, new GenerateViewModel(_store, _dialogs, loc), new SieLinesViewModel(_store, _dialogs, loc, "me", access),
-            new RunViewModel(recipes, machine, _dialogs, loc, () => new[] { "HOST" }, _folder.File("logs")),
+            new RunViewModel(recipes, machine, new FakeHost(), _dialogs, loc, () => new[] { "HOST" }, _folder.File("logs")),
             new TemplateViewModel(_store, _dialogs, loc, "HOST"), new BuilderViewModel(new NoScanner(), machine, recipes, _dialogs, loc), new ScanViewModel(new NoScanner(), _dialogs, loc), _dialogs, access);
     }
 

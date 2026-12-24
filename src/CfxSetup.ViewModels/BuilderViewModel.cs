@@ -134,6 +134,7 @@ namespace CfxSetup.ViewModels
         private BuilderRow? _selectedRow;
         private BuilderStep? _selectedStep;
         private StepPlan? _plan;
+        private RecipeRestart? _restart;
         private OpenOption? _selectedOpen;
         private bool _isAdvanced;
         private bool _requiresRestart;
@@ -383,6 +384,9 @@ namespace CfxSetup.ViewModels
             Rows = found.Select(c => new BuilderRow(c, Loc)).ToList();
             Steps.Clear();
             _plan = StepPlanner.Plan(found);
+            _restart = StepPlanner.PlanRestart(sample.Setup!.MachineType, found);
+            if (_restart != null)
+                _plan.Notes.Add(StepPlanner.CanRestart);
             foreach (var row in Rows.Where(r => _plan.TurnOn.Contains(r.Candidate)))
                 row.Value = RecipeField.On;
             foreach (var action in _plan.Before)
@@ -522,6 +526,7 @@ namespace CfxSetup.ViewModels
             SchemaVersion = 1,
             MachineType = _sample!.Setup!.MachineType,
             RequiresRestart = RequiresRestart,
+            Restart = _restart,
             Window = new RecipeWindow
             {
                 AutomationId = _scannedWindow!.AutomationId, Title = _scannedWindow.AutomationId.Length > 0 ? null : _scannedWindow.Title,

@@ -8,6 +8,7 @@ public class RunViewModelTests : IDisposable
     private readonly TempFolder _folder = new();
     private readonly FakeMachine _machine = new();
     private readonly FakeDialogs _dialogs = new();
+    private readonly FakeHost _host = new();
     private readonly string _file;
     private string _computer = "HOST000001";
     private readonly RunViewModel _run;
@@ -18,7 +19,7 @@ public class RunViewModelTests : IDisposable
         File.Copy(Path.Combine(AppContext.BaseDirectory, "samples", "recipe.sample.json"), _folder.File("recipes/r.json"));
         _file = _folder.Write("d.json", DeviceFile.Parse("/a.json", TestData.Json(host: "HOST000001"))
             .ToJson("AUTO_INSERTION", new AmqpEndpoint("192.0.2.10", 30031)));
-        _run = new RunViewModel(new RecipeStore(_folder.File("recipes")), _machine, _dialogs, TestData.Loc(),
+        _run = new RunViewModel(new RecipeStore(_folder.File("recipes")), _machine, _host, _dialogs, TestData.Loc(),
             () => new[] { _computer }, _folder.File("logs"), _ => { });
     }
 
@@ -211,6 +212,50 @@ public class RunViewModelTests : IDisposable
         Assert.All(_run.Rows, r => Assert.True(r.IsCorrect));
         Assert.Equal("192.0.2.70", _machine.Values["txtSie"]);
         Assert.Single(Logs("offline"));
+    }
+
+    private async Task OpenWithRestart()
+    {
+        var recipe = RunnerTests.SampleRecipe();
+        recipe.Restart = new RecipeRestart { ListenIpId = "tcpIp", ListenPortId = "tcpPort" };
+        File.WriteAllText(_folder.File("recipes/r.json"), recipe.ToJson());
+        _machine.Values["tcpIp"] = "192.0.2.88";
+        _machine.Values["tcpPort"] = "9000";
+        _host.Process = recipe.Window.Process;
+        _host.Running.Add(new RunningProgram(1, @"D:\app\x.exe"));
+        await _run.OpenAsync(_file);
+    }
+
+    [Fact]
+    public async Task 重啟_完成後重新比對並留下記錄()
+    {
+        await OpenWithRestart();
+        Assert.True(_run.CanRestart);
+        await _run.RestartAsync();
+        Assert.True(_run.IsSuccess, _run.ResultText);
+        Assert.Contains(@"start D:\app\x.exe", _host.Log);
+        Assert.Equal(4, _run.Fields.Count);
+        Assert.Single(Logs("restart"));
+        Assert.DoesNotContain("192.0.2.88", Assert.Single(_dialogs.Confirms));
+    }
+
+    [Fact]
+    public async Task 重啟_沒有監聽位址時先警告_取消就不動作()
+    {
+        await OpenWithRestart();
+        _host.Addresses.Clear();
+        _dialogs.Answer = false;
+        await _run.RestartAsync();
+        Assert.Contains("192.0.2.88", Assert.Single(_dialogs.Confirms));
+        Assert.Empty(_host.Log);
+    }
+
+    [Fact]
+    public async Task 沒有設定重啟的recipe不顯示按鈕()
+    {
+        await _run.OpenAsync(_file);
+        Assert.False(_run.CanRestart);
+        Assert.False(_run.RestartCommand.CanExecute());
     }
 
     [Fact]

@@ -69,6 +69,13 @@ namespace CfxSetup.Core
         public const string UnlockFailed = "E-319";
         public const string OpenFailed = "E-320";
         public const string FocusFailed = "E-321";
+        public const string ProgramNotRunning = "E-331";
+        public const string ManyVersions = "E-332";
+        public const string PortInUse = "E-333";
+        public const string PortStillInUse = "E-334";
+        public const string CannotClose = "E-335";
+        public const string NotStarted = "E-336";
+        public const string NotListening = "E-337";
         public const string LineDiffers = "W-201";
     }
 }
