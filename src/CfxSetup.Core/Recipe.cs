@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -82,6 +83,13 @@ namespace CfxSetup.Core
     {
         public string? ListenIpId { get; set; }
         public string? ListenPortId { get; set; }
+
+        /// <summary>掃描當時的位址與埠號。視窗讀不到時使用，例如同時開了兩個。</summary>
+        public string? ListenIp { get; set; }
+        public int? ListenPort { get; set; }
+
+        public static int? ParsePort(string? text) =>
+            int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int port) && port >= 1 && port <= 65535 ? port : (int?)null;
     }
 
     /// <summary>一種機台的設定流程：填寫欄位並讀回核對後，才依序執行 Actions。</summary>
@@ -137,6 +145,7 @@ namespace CfxSetup.Core
                 : recipe.Fields.Any(f => f.Type == RecipeFieldType.CheckBox && f.Value != RecipeField.On && f.Value != RecipeField.Off) ? "checkBox value"
                 : recipe.Window.Open is { Path: { Count: 0 } } ? "open.path"
                 : recipe.Fields.Any(f => f.Unlock != null && !Regex.IsMatch(f.Unlock.Password, @"\A[0-9]+\z")) ? "unlock.password"
+                : recipe.Restart?.ListenPort is < 1 or > 65535 ? "restart.listenPort"
                 : recipe.Before.Concat(recipe.Actions).Any(a => a.TimeoutMs < 0) ? "timeoutMs"
                 : recipe.Fields.SelectMany(f => Variables.Names(f.Value)).FirstOrDefault(v => !Variables.All.Contains(v)) is { } unknown ? "{" + unknown + "}"
                 : null;

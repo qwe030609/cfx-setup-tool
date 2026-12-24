@@ -62,7 +62,7 @@
         <Style TargetType="TextBlock">
           <Style.Triggers>
             <DataTrigger Binding="{Binding IsSuccess}" Value="True"><Setter Property="Foreground" Value="#0B6119" /></DataTrigger>
-            <DataTrigger Binding="{Binding IsOffline}" Value="True"><Setter Property="Foreground" Value="#7A5200" /></DataTrigger>
+            <DataTrigger Binding="{Binding IsWarning}" Value="True"><Setter Property="Foreground" Value="#7A5200" /></DataTrigger>
             <DataTrigger Binding="{Binding IsFailure}" Value="True"><Setter Property="Foreground" Value="#9C2222" /></DataTrigger>
           </Style.Triggers>
         </Style>

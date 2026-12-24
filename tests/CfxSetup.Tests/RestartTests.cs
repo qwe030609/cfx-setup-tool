@@ -101,6 +101,15 @@ public class RestartTests
     }
 
     [Theory]
+    [InlineData("9000", 9000)]
+    [InlineData("0", null)]
+    [InlineData("65536", null)]
+    [InlineData("-1", null)]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    public void 埠號格式(string? text, int? expected) => Assert.Equal(expected, RecipeRestart.ParsePort(text));
+
+    [Theory]
     [InlineData("192.0.2.88", false)]
     [InlineData("192.0.2.99", true)]
     [InlineData("0.0.0.0", false)]
@@ -115,6 +124,7 @@ public class RestartTests
         root.Children.Add(new ElementInfo { ControlType = "Text", Name = "TCP Server IP", Bounds = new Box(0, 0, 100, 20) });
         root.Children.Add(new ElementInfo { ControlType = "Edit", AutomationId = "txtIp", Value = "192.0.2.88", Bounds = new Box(110, 0, 100, 20) });
         var found = CandidateFinder.Find(root, RunnerTests.Device());
+        Assert.Equal("192.0.2.88", StepPlanner.PlanRestart(MachineTypes.Aoi3D, found)!.ListenIp);
         Assert.Equal("txtIp", StepPlanner.PlanRestart(MachineTypes.Aoi3D, found)!.ListenIpId);
         Assert.Null(StepPlanner.PlanRestart(MachineTypes.Aoi3D, found)!.ListenPortId);
         Assert.Null(StepPlanner.PlanRestart(MachineTypes.AutoInsertion, found));

@@ -214,17 +214,18 @@ public class RunViewModelTests : IDisposable
         _machine.ConnectWorks = false;
         await _run.StartAsync();
         Assert.StartsWith("⚠", _run.ResultText);
-        Assert.True(_run.IsOffline);
+        Assert.True(_run.IsWarning);
         Assert.False(_run.IsSuccess);
         Assert.All(_run.Rows, r => Assert.True(r.IsCorrect));
         Assert.Equal("192.0.2.70", _machine.Values["txtSie"]);
         Assert.Single(Logs("offline"));
     }
 
-    private async Task OpenWithRestart()
+    private async Task OpenWithRestart(Action<Recipe>? change = null)
     {
         var recipe = RunnerTests.SampleRecipe();
         recipe.Restart = new RecipeRestart { ListenIpId = "tcpIp", ListenPortId = "tcpPort" };
+        change?.Invoke(recipe);
         File.WriteAllText(_folder.File("recipes/r.json"), recipe.ToJson());
         _machine.Values["tcpIp"] = "192.0.2.88";
         _machine.Values["tcpPort"] = "9000";
@@ -255,6 +256,45 @@ public class RunViewModelTests : IDisposable
         await _run.RestartAsync();
         Assert.Contains("192.0.2.88", Assert.Single(_dialogs.Confirms));
         Assert.Empty(_host.Log);
+    }
+
+    [Fact]
+    public async Task 重啟_讀不到視窗時使用掃描時存下的埠號()
+    {
+        await OpenWithRestart(r => { r.Restart!.ListenIp = "192.0.2.88"; r.Restart.ListenPort = 9000; });
+        _machine.Values.Remove("tcpIp");
+        _machine.Values.Remove("tcpPort");
+        _host.OtherOwners[9000] = "Inspector (PID 7)";
+        await _run.RestartAsync();
+        Assert.Contains("E-333", _run.ResultText);
+        Assert.Empty(_host.Log);
+
+        _host.OtherOwners.Clear();
+        _host.Addresses.Clear();
+        _dialogs.Answer = false;
+        await _run.RestartAsync();
+        Assert.Contains("192.0.2.88", _dialogs.Confirms.Last());
+    }
+
+    [Theory]
+    [InlineData("ok")]
+    [InlineData("off")]
+    [InlineData("taken")]
+    [InlineData("address")]
+    public async Task 設定完成後_設備端的埠異常時提醒(string state)
+    {
+        await OpenWithRestart();
+        if (state != "ok") _host.Running.Clear();
+        if (state == "taken") _host.OtherOwners[9000] = "Inspector (PID 7)";
+        if (state == "address") _host.Addresses.Clear();
+        await _run.StartAsync();
+        Assert.Equal(state == "ok", _run.IsSuccess);
+        Assert.Equal(state != "ok", _run.IsWarning);
+        Assert.False(_run.IsFailure);
+        Assert.StartsWith("✓", _run.ResultText);
+        Assert.Equal(state == "taken", _run.ResultText.Contains("Inspector"));
+        Assert.Equal(state == "address", _run.ResultText.Contains("192.0.2.88"));
+        Assert.Equal(state != "ok", File.ReadAllText(Assert.Single(Logs("ok"))).Contains("listen_"));
     }
 
     [Fact]

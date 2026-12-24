@@ -102,12 +102,19 @@ namespace CfxSetup.Core
         {
             if (machineType != MachineTypes.Aoi3D)
                 return null;
-            string? Id(string name)
+            Candidate? Field(string name)
             {
                 var found = candidates.Where(c => c.Kind == CandidateKind.Text && c.Locator != null && Normalize(c.Label) == name).ToList();
-                return found.Count == 1 ? found[0].Locator : null;
+                return found.Count == 1 ? found[0] : null;
             }
-            return new RecipeRestart { ListenIpId = Id("tcpserverip"), ListenPortId = Id("tcpserverport") };
+            var ip = Field("tcpserverip");
+            var port = Field("tcpserverport");
+            return new RecipeRestart
+            {
+                ListenIpId = ip?.Locator, ListenPortId = port?.Locator,
+                ListenIp = string.IsNullOrWhiteSpace(ip?.Current) ? null : ip!.Current.Trim(),
+                ListenPort = RecipeRestart.ParsePort(port?.Current.Trim()),
+            };
         }
 
         private static void PlanEnable(StepPlan plan, List<Candidate> usable)

@@ -62,6 +62,10 @@ namespace CfxSetup.Core
             !string.IsNullOrWhiteSpace(listenIp) && listenIp != "0.0.0.0" && listenIp != "127.0.0.1"
             && !host.LocalAddresses().Contains(listenIp!.Trim());
 
+        /// <param name="owner">IProgramHost.PortOwner 回傳的文字。</param>
+        public static bool IsOwnedBy(string owner, string process) =>
+            owner.StartsWith(process + " ", StringComparison.OrdinalIgnoreCase);
+
         /// <param name="ports">重新開啟前必須沒有被佔用的埠。</param>
         /// <param name="listenPort">開啟後應該開始監聽的埠；不知道時為 null，只確認程式有執行。</param>
         public void Restart(string process, IReadOnlyCollection<int> ports, int? listenPort)
@@ -79,7 +83,7 @@ namespace CfxSetup.Core
 
             foreach (int port in ports)
             {
-                if (_host.PortOwner(port) is { } other && !other.StartsWith(process + " ", StringComparison.OrdinalIgnoreCase))
+                if (_host.PortOwner(port) is { } other && !IsOwnedBy(other, process))
                     throw new CfxFileException(IssueCodes.PortInUse, port.ToString(), other, process);
             }
 

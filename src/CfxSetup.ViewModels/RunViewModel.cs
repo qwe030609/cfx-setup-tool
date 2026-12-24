@@ -71,6 +71,7 @@ namespace CfxSetup.ViewModels
         private bool _isBusy;
         private bool? _succeeded;
         private bool _notConnected;
+        private RunEvent? _warning;
         private string _resultText = "";
         private CancellationTokenSource? _cancel;
 
@@ -246,10 +247,10 @@ namespace CfxSetup.ViewModels
             private set => Set(ref _resultText, value);
         }
 
-        public bool IsSuccess => _succeeded == true && !_notConnected;
+        public bool IsSuccess => _succeeded == true && !IsWarning;
 
-        /// <summary>設定完成但尚未連線，畫面以黃色與真正的成功區分。</summary>
-        public bool IsOffline => _succeeded == true && _notConnected;
+        /// <summary>設定完成，但尚未連線或設備資料進不來；畫面以黃色與真正的成功區分。</summary>
+        public bool IsWarning => _succeeded == true && (_notConnected || _warning != null);
         public bool IsFailure => _succeeded == false;
 
         public async Task OpenAsync(string path)
@@ -411,24 +412,57 @@ namespace CfxSetup.ViewModels
             RaiseAll();
         }
 
-        /// <summary>讀不到時不擋住重新啟動，只是少了位址檢查。</summary>
+        /// <summary>讀不到視窗時改用掃描時存下的值；兩者都沒有時，只是少了檢查，不擋住重新啟動。</summary>
         private void ReadListenAddress(out string? ip, out int? port)
         {
-            ip = null;
-            port = null;
-            var restart = _recipe!.Restart!;
-            if (restart.ListenIpId == null && restart.ListenPortId == null)
-                return;
+            ip = _recipe!.Restart!.ListenIp;
+            port = _recipe.Restart.ListenPort;
             try
             {
                 using var ui = _connector.Connect(_recipe.Window);
-                ip = restart.ListenIpId == null ? null : ui.GetValue(restart.ListenIpId);
-                if (restart.ListenPortId != null && int.TryParse(ui.GetValue(restart.ListenPortId), out int value))
-                    port = value;
+                ReadListenAddress(ui, ref ip, ref port);
             }
             catch (CfxFileException)
             {
                 // 視窗卡住或開了兩個時會讀不到，這正是需要重新啟動的時候
+            }
+        }
+
+        private void ReadListenAddress(IUiSession ui, ref string? ip, ref int? port)
+        {
+            var restart = _recipe!.Restart!;
+            string shownIp = restart.ListenIpId == null ? "" : ui.GetValue(restart.ListenIpId).Trim();
+            if (shownIp.Length > 0)
+                ip = shownIp;
+            if (restart.ListenPortId != null)
+                port = RecipeRestart.ParsePort(ui.GetValue(restart.ListenPortId).Trim()) ?? port;
+        }
+
+        /// <summary>
+        /// CFX 設定成功不代表設備的資料進得來：設備是連到 CFX 程式監聽的埠，與 SIE 連線是兩回事。
+        /// 回傳要提醒使用者的事項；正常時為 null。
+        /// </summary>
+        private RunEvent? CheckListening(IUiSession ui)
+        {
+            if (_recipe!.Restart == null)
+                return null;
+            try
+            {
+                string? ip = _recipe.Restart.ListenIp;
+                int? port = _recipe.Restart.ListenPort;
+                ReadListenAddress(ui, ref ip, ref port);
+                if (port == null)
+                    return null;
+                string process = _recipe.Window.Process;
+                string? owner = _host.PortOwner(port.Value);
+                if (owner != null)
+                    return ProgramRestarter.IsOwnedBy(owner, process) ? null : new RunEvent("listen_taken", port.Value.ToString(), owner, process);
+                return ProgramRestarter.IsAddressMissing(_host, ip) ? new RunEvent("listen_no_address", port.Value.ToString(), ip!)
+                    : new RunEvent("listen_off", port.Value.ToString(), process);
+            }
+            catch (CfxFileException ex)
+            {
+                return new RunEvent("listen_unknown", Loc.Format(ex.Issue));
             }
         }
 
@@ -444,6 +478,7 @@ namespace CfxSetup.ViewModels
             var progress = new Progress<RunEvent>(e => Log.Add(Loc.Format(e.Key, e.Args)));
             var history = new List<RunEvent>();
             IReadOnlyList<string?>? actual = null;
+            RunEvent? warning = null;
             RunResult result;
             try
             {
@@ -466,6 +501,10 @@ namespace CfxSetup.ViewModels
                     }, _delay);
                     var outcome = runner.Run(fields, fieldsOnly, token, allowOffline);
                     actual = SetupRunner.ReadActual(ui, fields);
+                    if (outcome.Error == null && !isRestore)
+                        warning = CheckListening(ui);
+                    if (warning != null)
+                        history.Add(warning);
                     return outcome;
                 });
                 if (!isRestore)
@@ -498,7 +537,10 @@ namespace CfxSetup.ViewModels
             {
                 _succeeded = true;
                 _notConnected = result.NotConnected;
+                _warning = warning;
                 ResultText = result.NotConnected ? "⚠ " + Loc["run_done_offline"] : "✓ " + Loc[isRestore ? "run_restored" : _recipe!.RequiresRestart ? "run_done_restart" : "run_done"];
+                if (warning != null)
+                    ResultText += Environment.NewLine + "⚠ " + Loc.Format(warning.Key, warning.Args);
                 RaiseAll();
             }
             else
@@ -561,6 +603,7 @@ namespace CfxSetup.ViewModels
         {
             _succeeded = null;
             _notConnected = false;
+            _warning = null;
             ResultText = "";
             RaiseAll();
         }
@@ -573,7 +616,7 @@ namespace CfxSetup.ViewModels
             Raise(nameof(Rows));
             Raise(nameof(ChangeText));
             Raise(nameof(IsSuccess));
-            Raise(nameof(IsOffline));
+            Raise(nameof(IsWarning));
             Raise(nameof(IsFailure));
             OpenCommand.Refresh();
             CompareCommand.Refresh();
