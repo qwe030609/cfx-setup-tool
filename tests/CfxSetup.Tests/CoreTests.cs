@@ -38,6 +38,8 @@ public class CoreTests
     [InlineData("Auto Coating machine", MachineTypes.RtmCoating)]
     [InlineData("auto insertion machine ", MachineTypes.AutoInsertion)]
     [InlineData("Auto 3D Soldering AOI Machine", MachineTypes.Aoi3D)]
+    [InlineData("Auto UV Machine", MachineTypes.AutoUv)]
+    [InlineData("Auto UVX Machine", null)]
     [InlineData("Auto Burn-in Machine", null)]
     public void 依alias判斷機台類型(string alias, string? expected) => Assert.Equal(expected, MachineTypes.FromAlias(alias));
 

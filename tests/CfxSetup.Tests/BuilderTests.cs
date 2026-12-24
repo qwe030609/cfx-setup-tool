@@ -162,6 +162,18 @@ public class BuilderTests : IDisposable
     }
 
     [Fact]
+    public void 流程_獨立的CFX小視窗_連線中欄位停用且有兩組連線()
+    {
+        var plan = Plan(Disabled(E("Edit", "h", value: "CFX.X00.OT00000001", y: 0)), Disabled(E("Edit", "s", value: "192.0.2.10", y: 40)),
+            Disabled(E("Edit", "tcp", value: "192.0.2.200", x: 600)), E("Button", "c", "Connect", y: 200), E("Button", "d1", "Disconnect", x: 150, y: 200),
+            E("Button", "l", "Listening", x: 600, y: 100), E("Button", "d2", "Disconnect", x: 750, y: 100), E("CheckBox", "a", "AutoStartUp", toggle: "On", x: 750, y: 200));
+        Assert.Equal("Click:d1?", Steps(plan.Before));
+        Assert.Equal("Click:c", Steps(plan.After));
+        Assert.False(plan.RequiresRestart);
+        Assert.Equal("a", Assert.Single(plan.TurnOn).Locator);
+    }
+
+    [Fact]
     public void 流程_只有儲存時需要重開_只勾選CFX的啟用()
     {
         var plan = Plan(E("Edit", "txtHost", value: "HOST000001"), E("Button", "s", "Save"), E("Button", "r", "RESET"),
