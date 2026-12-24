@@ -50,6 +50,30 @@ namespace CfxSetup.Automation
             return Read(automation.FromHandle(window.Handle), ref remaining);
         }
 
+        public IReadOnlyList<RelatedWindow> ScanRelated(WindowInfo window)
+        {
+            using var automation = new UIA3Automation();
+            var windows = ProcessWindows.GetAll();
+            var target = windows.FirstOrDefault(w => w.Handle == window.Handle);
+            var result = new List<RelatedWindow>();
+            if (target == null)
+                return result;
+            foreach (var other in windows.Where(w => w.ProcessId == target.ProcessId && w.Handle != window.Handle))
+            {
+                try
+                {
+                    int remaining = MaxElements;
+                    var root = Read(automation.FromHandle(other.Handle), ref remaining);
+                    result.Add(new RelatedWindow(root.AutomationId, root));
+                }
+                catch (Exception)
+                {
+                    // 讀不到的視窗略過；找不到選單或鍵盤時，使用者仍可手動處理
+                }
+            }
+            return result;
+        }
+
         private static ElementInfo Read(AutomationElement element, ref int remaining)
         {
             remaining--;

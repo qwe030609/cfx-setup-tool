@@ -26,18 +26,23 @@
 
     <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0" LastChildFill="False">
       <CheckBox Content="{Binding Loc[build_advanced]}" IsChecked="{Binding IsAdvanced}" VerticalAlignment="Center" Margin="0,0,20,0" />
+      <Button Margin="0,0,20,0" Content="{Binding Loc[build_password]}" Command="{Binding PasswordCommand}" />
       <CheckBox Content="{Binding Loc[build_restart]}" IsChecked="{Binding RequiresRestart}" VerticalAlignment="Center" />
       <Button DockPanel.Dock="Right" Margin="0" Style="{StaticResource PrimaryButton}" Content="{Binding Loc[build_save]}" Command="{Binding SaveCommand}" />
     </DockPanel>
 
-    <DockPanel DockPanel.Dock="Bottom" Height="170" Margin="0,10,0,0">
+    <DockPanel DockPanel.Dock="Bottom" Height="200" Margin="0,10,0,0">
+      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+        <TextBlock Text="{Binding Loc[build_open]}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0" />
+        <ComboBox ItemsSource="{Binding OpenOptions}" SelectedItem="{Binding SelectedOpen}" Padding="8,5" VerticalAlignment="Center" />
+      </DockPanel>
       <TextBlock DockPanel.Dock="Top" Text="{Binding Loc[build_steps]}" FontWeight="SemiBold" Margin="0,0,0,6" />
       <StackPanel DockPanel.Dock="Right" Margin="10,0,0,0" Width="90" Visibility="{Binding IsAdvanced, Converter={StaticResource Visible}}">
         <Button Margin="0,0,0,6" Content="▲" Command="{Binding UpCommand}" />
         <Button Margin="0,0,0,6" Content="▼" Command="{Binding DownCommand}" />
         <Button Margin="0" Content="{Binding Loc[build_delete]}" Command="{Binding DeleteCommand}" />
       </StackPanel>
-      <DataGrid ItemsSource="{Binding Steps}" SelectedItem="{Binding SelectedStep}">
+      <DataGrid ItemsSource="{Binding AllSteps}" SelectedItem="{Binding SelectedItem}">
         <DataGrid.Columns>
           <DataGridTextColumn Header="{Binding Data.Loc[build_col_step], Source={StaticResource Vm}}" Width="*" IsReadOnly="True"
                               Binding="{Binding Text, Mode=OneWay}" ElementStyle="{StaticResource Cell}" />

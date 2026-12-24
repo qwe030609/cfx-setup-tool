@@ -10,6 +10,7 @@ public class ScanTests
         public Exception? Failure { get; set; }
         public IReadOnlyList<WindowInfo> GetWindows() => new[] { new WindowInfo((IntPtr)1, "Form_Sample", "Form_Sample", "Sample") };
         public ElementInfo Scan(WindowInfo window) => Failure != null ? throw Failure : Tree();
+        public IReadOnlyList<RelatedWindow> ScanRelated(WindowInfo window) => Array.Empty<RelatedWindow>();
     }
 
     private static ElementInfo Tree() => new()

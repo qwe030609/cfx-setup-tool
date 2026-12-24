@@ -35,6 +35,9 @@ namespace CfxSetup.ViewModels
     {
         IReadOnlyList<WindowInfo> GetWindows();
         ElementInfo Scan(WindowInfo window);
+
+        /// <summary>同一個程式的其他視窗，不包含 window 本身。</summary>
+        IReadOnlyList<RelatedWindow> ScanRelated(WindowInfo window);
     }
 
     /// <summary>視窗掃描：列出目標視窗的所有元素，用來建立 recipe 的定位資訊。</summary>

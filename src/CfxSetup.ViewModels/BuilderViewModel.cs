@@ -47,6 +47,9 @@ namespace CfxSetup.ViewModels
             set => Set(ref _value, CanSetValue ? (value ?? "").Trim() : "");
         }
 
+        /// <summary>填寫這個欄位前要輸入的密碼鍵盤資訊；密碼本身不顯示。</summary>
+        public RecipeUnlock? Unlock { get; internal set; }
+
         internal void RefreshText()
         {
             Raise(nameof(KindText));
@@ -86,6 +89,36 @@ namespace CfxSetup.ViewModels
         internal void RefreshText() => Raise(nameof(Text));
     }
 
+    /// <summary>步驟清單最上方的說明列（開啟視窗、密碼解鎖），順序固定，不能移動。</summary>
+    public sealed class FixedStep
+    {
+        public string Text { get; }
+        public bool IsClick => false;
+        public bool SkipIfDisabled { get; set; }
+
+        public FixedStep(string text) => Text = text;
+    }
+
+    /// <summary>如何開啟設定視窗的選項；Open 為 null 表示由使用者自行開啟。</summary>
+    public sealed class OpenOption
+    {
+        private readonly Localizer _loc;
+        public RecipeOpen? Open { get; }
+
+        public OpenOption(RecipeOpen? open, Localizer loc)
+        {
+            Open = open;
+            _loc = loc;
+        }
+
+        /// <summary>只以圖示顯示的選單沒有名稱，以文字說明代替。</summary>
+        public override string ToString() => Open == null ? _loc["build_open_manual"]
+            : string.Join(" → ", Open.Path.Select(n => n.Trim().Length > 0 ? n.Trim() : _loc["build_open_icon"]));
+
+        internal bool SameAs(RecipeOpen other) => Open != null && Open.WindowId == other.WindowId && Open.MenuId == other.MenuId
+            && Open.Path.Select(n => n.Trim()).SequenceEqual(other.Path.Select(n => n.Trim()));
+    }
+
     /// <summary>建立 Recipe：掃描機台視窗 → 確認欄位對應 → 加入步驟 → 驗證並儲存。</summary>
     public sealed class BuilderViewModel : ObservableObject
     {
@@ -101,6 +134,7 @@ namespace CfxSetup.ViewModels
         private BuilderRow? _selectedRow;
         private BuilderStep? _selectedStep;
         private StepPlan? _plan;
+        private OpenOption? _selectedOpen;
         private bool _isAdvanced;
         private bool _requiresRestart;
         private bool _isBusy;
@@ -121,6 +155,7 @@ namespace CfxSetup.ViewModels
         public RelayCommand DownCommand { get; }
         public RelayCommand DeleteCommand { get; }
         public RelayCommand SaveCommand { get; }
+        public RelayCommand PasswordCommand { get; }
 
         public BuilderViewModel(IWindowScanner scanner, IUiConnector connector, RecipeStore recipes, IDialogs dialogs, Localizer loc, FieldLabels? labels = null)
         {
@@ -141,6 +176,8 @@ namespace CfxSetup.ViewModels
             DownCommand = new RelayCommand(() => Move(1), () => CanMove(1));
             DeleteCommand = new RelayCommand(() => Steps.Remove(SelectedStep!), () => !IsBusy && SelectedStep != null);
             SaveCommand = new RelayCommand(async () => await SaveAsync(), () => !IsBusy && Rows.Count > 0);
+            PasswordCommand = new RelayCommand(async () => await SetPasswordAsync(), () => CanAdd(CandidateKind.Text));
+            Steps.CollectionChanged += (_, _) => RaiseSteps();
             loc.LanguageChanged += (_, _) =>
             {
                 foreach (var row in Rows)
@@ -148,6 +185,9 @@ namespace CfxSetup.ViewModels
                 foreach (var step in Steps)
                     step.RefreshText();
                 Raise(nameof(SampleText));
+                OpenOptions = OpenOptions.ToList();   // 重新產生顯示文字
+                Raise(nameof(OpenOptions));
+                RaiseSteps();
                 RaisePlan();
             };
         }
@@ -177,8 +217,10 @@ namespace CfxSetup.ViewModels
             get => _selectedStep;
             set
             {
-                if (Set(ref _selectedStep, value))
-                    RefreshCommands();
+                if (!Set(ref _selectedStep, value))
+                    return;
+                Raise(nameof(SelectedItem));
+                RefreshCommands();
             }
         }
 
@@ -202,7 +244,49 @@ namespace CfxSetup.ViewModels
 
         public IReadOnlyList<BuilderRow> VisibleRows => IsAdvanced ? Rows : Rows.Where(r => r.Value.Length > 0).ToList();
 
-        public string PlanText => _plan == null ? "" : Loc.Format("build_plan", Rows.Count(r => r.Value.Length > 0), Steps.Count);
+        public string PlanText => _plan == null ? "" : Loc.Format("build_plan", Rows.Count(r => r.Value.Length > 0), AllSteps.Count);
+
+        public IReadOnlyList<OpenOption> OpenOptions { get; private set; } = Array.Empty<OpenOption>();
+
+        public OpenOption? SelectedOpen
+        {
+            get => _selectedOpen;
+            set
+            {
+                // 更換選項清單時 WPF 會短暫寫回 null，不能因此清掉選擇
+                if (value != null && Set(ref _selectedOpen, value))
+                    RaiseSteps();
+            }
+        }
+
+        /// <summary>顯示用的完整流程：開啟視窗、密碼解鎖，接著是可編輯的步驟。</summary>
+        public IReadOnlyList<object> AllSteps
+        {
+            get
+            {
+                var all = new List<object>();
+                if (SelectedOpen?.Open != null)
+                    all.Add(new FixedStep(Loc.Format("build_step_open", SelectedOpen)));
+                all.AddRange(UsedUnlocks.Select(r => new FixedStep(Loc.Format("build_step_unlock", r.Label))));
+                all.AddRange(Steps);
+                return all;
+            }
+        }
+
+        /// <summary>清單的選取項目；說明列不能編輯，所以選到時視為沒有選取。</summary>
+        public object? SelectedItem
+        {
+            get => SelectedStep;
+            set => SelectedStep = value as BuilderStep;
+        }
+
+        private IEnumerable<BuilderRow> UsedUnlocks => Rows.Where(r => r.Unlock != null && r.Value.Length > 0);
+
+        private void RaiseSteps()
+        {
+            Raise(nameof(AllSteps));
+            Raise(nameof(PlanText));
+        }
 
         /// <summary>自動產生時無法確定的部分。</summary>
         public string PlanNotes => _plan == null ? "" : string.Join(Environment.NewLine, _plan.Notes.Select(key => "• " + Loc[key]));
@@ -270,18 +354,22 @@ namespace CfxSetup.ViewModels
         {
             if (_sample == null || Window != null)
                 return;
-            try
-            {
-                string type = _sample.Setup!.MachineType;
-                if (!_recipes.Exists(type))
-                    return;
-                var known = _recipes.Find(type).Window;
+            if (CurrentRecipe() is { Window: var known })
                 Window = Windows.FirstOrDefault(w => known.AutomationId.Length > 0 && w.AutomationId == known.AutomationId
                     && string.Equals(w.ProcessName, known.Process, StringComparison.OrdinalIgnoreCase));
+        }
+
+        /// <summary>這種機台目前的 recipe；沒有或讀不懂時為 null。</summary>
+        private Recipe? CurrentRecipe()
+        {
+            try
+            {
+                string type = _sample!.Setup!.MachineType;
+                return _recipes.Exists(type) ? _recipes.Find(type) : null;
             }
             catch (Exception ex) when (ex is CfxFileException || ex is IOException || ex is UnauthorizedAccessException)
             {
-                // 舊 recipe 讀不懂時由使用者自行選擇視窗
+                return null;
             }
         }
 
@@ -290,6 +378,7 @@ namespace CfxSetup.ViewModels
             var window = Window!;
             var sample = _sample!;
             var found = await Task.Run(() => CandidateFinder.Find(_scanner.Scan(window), sample, _labels));
+            var menus = await Task.Run(() => RelatedWindows.Menus(_scanner.ScanRelated(window)));
             _scannedWindow = window;
             Rows = found.Select(c => new BuilderRow(c, Loc)).ToList();
             Steps.Clear();
@@ -303,9 +392,58 @@ namespace CfxSetup.ViewModels
             RequiresRestart = _plan.RequiresRestart;
             SelectedRow = null;
             SelectedStep = null;
+            var old = CurrentRecipe();
+            foreach (var row in Rows)
+                row.Unlock = old?.Fields.FirstOrDefault(f => f.AutomationId == row.Candidate.Locator)?.Unlock;
+            SetOpenOptions(window, menus, old);
             Raise(nameof(Rows));
             Raise(nameof(VisibleRows));
             RaisePlan();
+            RaiseSteps();
+        });
+
+        /// <summary>優先沿用目前 recipe 的開啟方式，其次是名稱相符的選單；都沒有時由使用者選擇。</summary>
+        private void SetOpenOptions(WindowInfo window, IReadOnlyList<RecipeOpen> menus, Recipe? old)
+        {
+            var options = new List<OpenOption> { new OpenOption(null, Loc) };
+            options.AddRange(menus.Select(m => new OpenOption(m, Loc)));
+            var wanted = old?.Window.Open is { } open && old.Window.AutomationId == window.AutomationId ? open
+                : RelatedWindows.FindOpener(menus, window.AutomationId, window.Title);
+            var selected = wanted == null ? options[0] : options.FirstOrDefault(o => o.SameAs(wanted));
+            if (selected == null)
+            {
+                selected = new OpenOption(wanted, Loc);   // 這次沒讀到主視窗，但舊設定仍然有效
+                options.Add(selected);
+            }
+            OpenOptions = options;
+            Raise(nameof(OpenOptions));
+            _selectedOpen = selected;
+            Raise(nameof(SelectedOpen));
+        }
+
+        /// <summary>設定選取欄位的解鎖密碼。第一次設定時，要從開著的密碼鍵盤取得它的資訊。</summary>
+        private Task SetPasswordAsync() => RunAsync(async () =>
+        {
+            var row = SelectedRow!;
+            var pad = row.Unlock ?? await Task.Run(() => RelatedWindows.FindKeypad(_scanner.ScanRelated(_scannedWindow!)));
+            if (pad == null)
+            {
+                _dialogs.ShowError(Loc.Format("build_password_open", row.Label));
+                return;
+            }
+            string? password = _dialogs.AskPassword(Loc.Format(row.Unlock == null ? "build_password_new" : "build_password_change", row.Label));
+            if (password == null)
+                return;
+            if (password.Length > 0 && !password.All(c => c >= '0' && c <= '9'))
+            {
+                _dialogs.ShowError(Loc["build_password_digits"]);
+                return;
+            }
+            row.Unlock = password.Length == 0 ? null : new RecipeUnlock
+            {
+                WindowId = pad.WindowId, EnterButton = pad.EnterButton, CancelButton = pad.CancelButton, Password = password,
+            };
+            RaiseSteps();
         });
 
         private bool CanAdd(CandidateKind kind) => !IsBusy && SelectedRow is { CanUse: true } row && row.Candidate.Kind == kind;
@@ -349,7 +487,9 @@ namespace CfxSetup.ViewModels
         private void Move(int offset)
         {
             int index = Steps.IndexOf(SelectedStep!);
+            var step = SelectedStep;
             Steps.Move(index, index + offset);
+            SelectedStep = step;   // 清單更新時畫面會取消選取
             RefreshCommands();
         }
 
@@ -385,12 +525,12 @@ namespace CfxSetup.ViewModels
             Window = new RecipeWindow
             {
                 AutomationId = _scannedWindow!.AutomationId, Title = _scannedWindow.AutomationId.Length > 0 ? null : _scannedWindow.Title,
-                Process = _scannedWindow.ProcessName,
+                Process = _scannedWindow.ProcessName, Open = SelectedOpen?.Open,
             },
             Fields = Rows.Where(r => r.Value.Length > 0).Select(r => new RecipeField
             {
                 Type = r.Candidate.Kind == CandidateKind.CheckBox ? RecipeFieldType.CheckBox : RecipeFieldType.Text,
-                Label = r.Label, AutomationId = r.Candidate.Locator!, Value = r.Value,
+                Label = r.Label, AutomationId = r.Candidate.Locator!, Value = r.Value, Unlock = r.Unlock,
             }).OrderBy(f => f.Type == RecipeFieldType.CheckBox ? 0 : 1).ToList(),   // 先勾選「啟用」，欄位才可能變成可編輯
             Before = Steps.Where(s => s.IsBefore).Select(s => s.Action).ToList(),
             Actions = Steps.Where(s => !s.IsBefore).Select(s => s.Action).ToList(),
@@ -422,7 +562,7 @@ namespace CfxSetup.ViewModels
             foreach (var command in new[]
                      {
                          RefreshCommand, SampleCommand, ScanCommand, ClickBeforeCommand, ClickAfterCommand, WaitCheckedCommand,
-                         WaitUncheckedCommand, UpCommand, DownCommand, DeleteCommand, SaveCommand,
+                         WaitUncheckedCommand, UpCommand, DownCommand, DeleteCommand, SaveCommand, PasswordCommand,
                      })
                 command.Refresh();
         }

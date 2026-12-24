@@ -29,15 +29,10 @@ namespace CfxSetup.ViewModels
 
         public bool Exists(string machineType) => EntriesOf(machineType).Count > 0;
 
-        /// <summary>
-        /// 儲存並取代同機台的 recipe，舊檔備份到 backup 資料夾。
-        /// 掃描無法得知的設定（開啟視窗的選單、解鎖密碼）會從舊 recipe 沿用。
-        /// </summary>
+        /// <summary>儲存並取代同機台的 recipe，舊檔備份到 backup 資料夾。</summary>
         public void Save(Recipe recipe)
         {
             var old = EntriesOf(recipe.MachineType);
-            foreach (var entry in old)
-                CarryOver(entry.Recipe, recipe);
 
             Directory.CreateDirectory(_folder);
             string path = old.Count > 0 ? old[0].Path : Path.Combine(_folder, recipe.MachineType.ToLowerInvariant() + ".json");
@@ -52,14 +47,6 @@ namespace CfxSetup.ViewModels
                     File.Delete(extra.Path);   // 同機台只能有一份，多餘的已在上面備份
             }
             File.WriteAllText(path, recipe.ToJson());
-        }
-
-        private static void CarryOver(Recipe old, Recipe recipe)
-        {
-            if (old.Window.AutomationId == recipe.Window.AutomationId && old.Window.Process == recipe.Window.Process)
-                recipe.Window.Open ??= old.Window.Open;
-            foreach (var field in recipe.Fields)
-                field.Unlock ??= old.Fields.FirstOrDefault(f => f.AutomationId == field.AutomationId)?.Unlock;
         }
 
         private List<Entry> EntriesOf(string machineType) =>

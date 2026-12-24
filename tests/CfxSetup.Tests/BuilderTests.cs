@@ -11,21 +11,23 @@ public class BuilderTests : IDisposable
     private readonly RecipeStore _store;
     private readonly BuilderViewModel _builder;
     private ElementInfo _tree = WithIds();
+    private readonly List<RelatedWindow> _related = new();
 
     public BuilderTests()
     {
         _store = new RecipeStore(_folder.File("recipes"));
-        _builder = new BuilderViewModel(new TreeScanner(() => _tree), _machine, _store, _dialogs, TestData.Loc());
+        _builder = new BuilderViewModel(new TreeScanner(() => _tree, () => _related), _machine, _store, _dialogs, TestData.Loc());
         _builder.LoadSample(_folder.Write("d.json", DeviceFile.Parse("/a.json", TestData.Json(host: "HOST000001"))
             .ToJson("AUTO_INSERTION", new AmqpEndpoint("192.0.2.10", 30031))));
     }
 
     public void Dispose() => _folder.Dispose();
 
-    private sealed class TreeScanner(Func<ElementInfo> tree) : IWindowScanner
+    private sealed class TreeScanner(Func<ElementInfo> tree, Func<IReadOnlyList<RelatedWindow>> related) : IWindowScanner
     {
         public IReadOnlyList<WindowInfo> GetWindows() => new[] { new WindowInfo((IntPtr)1, "Setup", "SampleForm", "SampleApp") };
         public ElementInfo Scan(WindowInfo window) => tree();
+        public IReadOnlyList<RelatedWindow> ScanRelated(WindowInfo window) => related();
     }
 
     private static ElementInfo E(string type, string id = "", string name = "", string? value = null, int x = 0, int y = 0, string? toggle = null) =>
@@ -203,6 +205,7 @@ public class BuilderTests : IDisposable
         Directory.CreateDirectory(_folder.File("recipes"));
         File.Copy(Path.Combine(AppContext.BaseDirectory, "samples", "recipe.sample.json"), _folder.File("recipes/mine.json"));
         await ScanAndSelect();
+        Assert.Equal(2, _builder.AllSteps.OfType<FixedStep>().Count());   // 沿用的設定要看得到
         await _builder.SaveAsync();
         Assert.Empty(_dialogs.Errors);
         var recipe = _store.Find("AUTO_INSERTION");
@@ -210,6 +213,80 @@ public class BuilderTests : IDisposable
         Assert.Equal("MainForm", recipe.Window.Open!.WindowId);
         Assert.Single(Directory.GetFiles(_folder.File("recipes"), "*.json"));
         Assert.Single(Directory.GetFiles(_folder.File("recipes/backup")));
+    }
+
+    private static ElementInfo Parent(ElementInfo parent, params ElementInfo[] children)
+    {
+        parent.Children.AddRange(children);
+        return parent;
+    }
+
+    /// <summary>主視窗：(圖示) → Tool → Sample Form，另有會關閉程式與名稱重複的項目。</summary>
+    private static RelatedWindow MainWindow(string leaf = "Sample Form") => new("MainForm", Parent(E("Window", "MainForm"),
+        Parent(E("MenuBar", "menuStrip1"), Parent(E("MenuItem", name: "     "),
+            Parent(E("MenuItem", name: "Tool"), E("MenuItem", name: "Visual"), E("MenuItem", name: leaf)),
+            E("MenuItem", name: "Exit"), E("MenuItem", name: "Same"), E("MenuItem", name: "Same"))),
+        Parent(E("MenuBar", "SystemMenuBar"), E("MenuItem", name: "System"))));
+
+    private static RelatedWindow Keypad() => new("KeypadForm", Parent(E("Window", "KeypadForm"),
+        Enumerable.Range(0, 10).Select(d => E("Button", "b" + d, d.ToString())).Concat(new[] { E("Button", "e", "Enter"), E("Button", "c", "Cancel") }).ToArray()));
+
+    [Fact]
+    public async Task 自動找出開啟視窗的選單_並顯示在步驟最上方()
+    {
+        _related.Add(MainWindow());
+        await ScanAndSelect();
+        Assert.Equal(new[] { "由使用者自行開啟", "（圖示） → Tool → Visual", "（圖示） → Tool → Sample Form" }, _builder.OpenOptions.Select(o => o.ToString()));
+        Assert.Contains("Sample Form", ((FixedStep)_builder.AllSteps[0]).Text);
+        Assert.Equal(_builder.Steps.Count + 1, _builder.AllSteps.Count);
+        await _builder.SaveAsync();
+        var open = _store.Find("AUTO_INSERTION").Window.Open!;
+        Assert.Equal(("MainForm", "menuStrip1"), (open.WindowId, open.MenuId));
+        Assert.Equal(new[] { "", "Tool", "Sample Form" }, open.Path);
+    }
+
+    [Fact]
+    public async Task 沒有相符的選單時不猜_可由使用者選擇()
+    {
+        _related.Add(MainWindow("Other"));
+        await ScanAndSelect();
+        Assert.Null(_builder.SelectedOpen!.Open);
+        Assert.Equal(_builder.Steps.Count, _builder.AllSteps.Count);
+        _builder.SelectedOpen = _builder.OpenOptions[2];
+        Assert.IsType<FixedStep>(_builder.AllSteps[0]);
+        _builder.SelectedItem = _builder.AllSteps[0];
+        Assert.False(_builder.DeleteCommand.CanExecute());
+    }
+
+    [Fact]
+    public async Task 欄位密碼_從鍵盤取得資訊並顯示步驟()
+    {
+        await ScanAndSelect();
+        _builder.SelectedRow = Row("txtId");
+        _builder.PasswordCommand.Execute();
+        await Idle();
+        Assert.Single(_dialogs.Errors);   // 鍵盤還沒打開
+
+        _related.Add(Keypad());
+        _dialogs.Passwords.Enqueue("12a4");
+        _builder.PasswordCommand.Execute();
+        await Idle();
+        Assert.Equal(2, _dialogs.Errors.Count);
+        _dialogs.Passwords.Enqueue("1234");
+        _builder.PasswordCommand.Execute();
+        await Idle();
+        string text = ((FixedStep)_builder.AllSteps[0]).Text;
+        Assert.Contains("ID", text);
+        Assert.DoesNotContain("1234", text);
+        await _builder.SaveAsync();
+        var unlock = _store.Find("AUTO_INSERTION").Fields.Single(f => f.AutomationId == "txtId").Unlock!;
+        Assert.Equal(("KeypadForm", "1234", "Enter", "Cancel"), (unlock.WindowId, unlock.Password, unlock.EnterButton, unlock.CancelButton));
+    }
+
+    private async Task Idle()
+    {
+        for (int i = 0; i < 100 && _builder.IsBusy; i++)
+            await Task.Delay(10);
     }
 
     [Fact]
