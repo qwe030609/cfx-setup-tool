@@ -69,6 +69,7 @@ namespace CfxSetup.ViewModels
         private bool _allowOffline;
         private bool _isBusy;
         private bool? _succeeded;
+        private bool _notConnected;
         private string _resultText = "";
         private CancellationTokenSource? _cancel;
 
@@ -240,7 +241,10 @@ namespace CfxSetup.ViewModels
             private set => Set(ref _resultText, value);
         }
 
-        public bool IsSuccess => _succeeded == true;
+        public bool IsSuccess => _succeeded == true && !_notConnected;
+
+        /// <summary>設定完成但尚未連線，畫面以黃色與真正的成功區分。</summary>
+        public bool IsOffline => _succeeded == true && _notConnected;
         public bool IsFailure => _succeeded == false;
 
         public async Task OpenAsync(string path)
@@ -394,6 +398,7 @@ namespace CfxSetup.ViewModels
             if (result.Error == null)
             {
                 _succeeded = true;
+                _notConnected = result.NotConnected;
                 ResultText = result.NotConnected ? "⚠ " + Loc["run_done_offline"] : "✓ " + Loc[isRestore ? "run_restored" : _recipe!.RequiresRestart ? "run_done_restart" : "run_done"];
                 RaiseAll();
             }
@@ -437,6 +442,7 @@ namespace CfxSetup.ViewModels
         private void ClearResult()
         {
             _succeeded = null;
+            _notConnected = false;
             ResultText = "";
             RaiseAll();
         }
@@ -449,6 +455,7 @@ namespace CfxSetup.ViewModels
             Raise(nameof(Rows));
             Raise(nameof(ChangeText));
             Raise(nameof(IsSuccess));
+            Raise(nameof(IsOffline));
             Raise(nameof(IsFailure));
             OpenCommand.Refresh();
             CompareCommand.Refresh();

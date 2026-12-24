@@ -206,6 +206,8 @@ public class RunViewModelTests : IDisposable
         _machine.ConnectWorks = false;
         await _run.StartAsync();
         Assert.StartsWith("⚠", _run.ResultText);
+        Assert.True(_run.IsOffline);
+        Assert.False(_run.IsSuccess);
         Assert.All(_run.Rows, r => Assert.True(r.IsCorrect));
         Assert.Equal("192.0.2.70", _machine.Values["txtSie"]);
         Assert.Single(Logs("offline"));
