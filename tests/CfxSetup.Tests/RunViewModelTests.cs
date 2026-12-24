@@ -134,7 +134,7 @@ public class RunViewModelTests : IDisposable
     }
 
     private MainViewModel Main(GenerateViewModel generate, SieStore store) => new(TestData.Loc(), generate,
-        new SieLinesViewModel(store, _dialogs, TestData.Loc()), _run, new BuilderViewModel(new NoScanner(), _machine, new RecipeStore(_folder.File("recipes")), _dialogs, TestData.Loc()), new ScanViewModel(new NoScanner(), _dialogs, TestData.Loc()), _dialogs, new AccessControl(_folder.File("password.json")));
+        new SieLinesViewModel(store, _dialogs, TestData.Loc()), _run, new TemplateViewModel(store, _dialogs, TestData.Loc(), "HOST000001"), new BuilderViewModel(new NoScanner(), _machine, new RecipeStore(_folder.File("recipes")), _dialogs, TestData.Loc()), new ScanViewModel(new NoScanner(), _dialogs, TestData.Loc()), _dialogs, new AccessControl(_folder.File("password.json")));
 
     private sealed class NoScanner : IWindowScanner
     {
@@ -179,6 +179,43 @@ public class RunViewModelTests : IDisposable
         for (int i = 0; i < 100 && (_run.IsBusy || _run.Fields.LastOrDefault()?.New != "192.0.2.77"); i++)
             await Task.Delay(20);
         Assert.Equal("192.0.2.77", _run.Fields[3].New);
+    }
+
+    [Fact]
+    public async Task 由範本建立_到離線設定完成()
+    {
+        var store = new SieStore(_folder.File("sie.json"));
+        store.Update(TestData.Sie(("L01", "192.0.2.10"), ("L07", "192.0.2.70")));
+        var generate = new GenerateViewModel(store, _dialogs, TestData.Loc()) { OutputFolder = _folder.File("out") };
+        var main = Main(generate, store);
+        var template = main.Template;
+        template.LoadTemplate(_folder.Write("t.json", TestData.Json("OT00000009", alias: "Auto Insertion Machine", host: "HOST000009")));
+        template.EquipmentId = "cfx.x00.ot00000001";
+        Assert.False(template.AddCommand.CanExecute());
+        template.Line = template.Lines.Single(l => l.Line == "L07");
+        Assert.Equal("", template.Problem + template.Warning);
+        template.AddCommand.Execute();
+        Assert.True(main.IsGeneratePage);
+        generate.GenerateCommand.Execute();
+        for (int i = 0; i < 100 && (_run.IsBusy || _run.Fields.Count == 0); i++)
+            await Task.Delay(20);
+
+        Assert.True(main.IsRunPage);
+        Assert.True(_run.AllowOffline);
+        Assert.Contains("OT00000009", _run.DeviceText);
+        _machine.ConnectWorks = false;
+        await _run.StartAsync();
+        Assert.StartsWith("⚠", _run.ResultText);
+        Assert.All(_run.Rows, r => Assert.True(r.IsCorrect));
+        Assert.Equal("192.0.2.70", _machine.Values["txtSie"]);
+        Assert.Single(Logs("offline"));
+    }
+
+    [Fact]
+    public async Task 正式檔案預設仍要求連線成功()
+    {
+        await _run.OpenAsync(_file);
+        Assert.False(_run.AllowOffline);
     }
 
     [Fact]

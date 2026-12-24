@@ -23,7 +23,7 @@ namespace CfxSetup.ViewModels
             Path = path;
             EquipmentId = device.EquipmentId;
             IsThisComputer = isThisComputer;
-            Text = $"{(isThisComputer ? "★ " : "")}{device.EquipmentId}    {device.Setup!.MachineType}    {device.LineName}    {AmqpEndpoint.Parse(device.NetworkUri)?.Host}";
+            Text = $"{(isThisComputer ? "★ " : "")}{device.EquipmentId}    {device.Setup!.MachineType}    {device.LineName}    {AmqpEndpoint.Parse(device.NetworkUri)?.Host}{(device.CreatedFrom == null ? "" : "    *")}";
         }
 
         public override string ToString() => Text;
@@ -66,6 +66,7 @@ namespace CfxSetup.ViewModels
         private IReadOnlyList<string?>? _actual;
         private bool _isCompared;
         private bool _isStopped;
+        private bool _allowOffline;
         private bool _isBusy;
         private bool? _succeeded;
         private string _resultText = "";
@@ -182,7 +183,8 @@ namespace CfxSetup.ViewModels
         }
 
         public string DeviceText => _device == null ? Loc["run_no_file"]
-            : $"{_device.Handle}    {_device.Setup?.MachineType}    {_device.LineName}    SIE {_device.Setup?.Sie}";
+            : $"{_device.Handle}    {_device.Setup?.MachineType}    {_device.LineName}    SIE {_device.Setup?.Sie}"
+              + (_device.CreatedFrom == null ? "" : "\n" + Loc.Format("run_from_template", _device.CreatedFrom));
 
         public IReadOnlyList<FieldDiff> Fields
         {
@@ -213,6 +215,13 @@ namespace CfxSetup.ViewModels
                 if (Set(ref _isStopped, value))
                     StartCommand.Refresh();
             }
+        }
+
+        /// <summary>SIE 尚未架設：設定寫入後，不要求連線成功。</summary>
+        public bool AllowOffline
+        {
+            get => _allowOffline;
+            set => Set(ref _allowOffline, value);
         }
 
         public bool IsBusy
@@ -253,6 +262,7 @@ namespace CfxSetup.ViewModels
                 CheckComputer(device);
                 _recipe = _recipes.Find(device.Setup.MachineType);
                 _device = device;
+                AllowOffline = device.CreatedFrom != null;   // 還沒有正式檔案，SIE 多半也還沒架好
             }
             catch (CfxFileException ex)
             {
@@ -321,6 +331,7 @@ namespace CfxSetup.ViewModels
 
         private async Task ExecuteAsync(IReadOnlyList<FieldDiff> fields, bool fieldsOnly, bool isRestore)
         {
+            bool allowOffline = AllowOffline;
             _isCompared = false;   // 執行後必須重新比對才能再次執行
             Fields = fields;
             ClearResult();
@@ -350,7 +361,7 @@ namespace CfxSetup.ViewModels
                         history.Add(e);
                         ((IProgress<RunEvent>)progress).Report(e);
                     }, _delay);
-                    var outcome = runner.Run(fields, fieldsOnly, token);
+                    var outcome = runner.Run(fields, fieldsOnly, token, allowOffline);
                     actual = SetupRunner.ReadActual(ui, fields);
                     return outcome;
                 });
@@ -383,7 +394,7 @@ namespace CfxSetup.ViewModels
             if (result.Error == null)
             {
                 _succeeded = true;
-                ResultText = "✓ " + Loc[isRestore ? "run_restored" : _recipe!.RequiresRestart ? "run_done_restart" : "run_done"];
+                ResultText = result.NotConnected ? "⚠ " + Loc["run_done_offline"] : "✓ " + Loc[isRestore ? "run_restored" : _recipe!.RequiresRestart ? "run_done_restart" : "run_done"];
                 RaiseAll();
             }
             else
@@ -393,7 +404,7 @@ namespace CfxSetup.ViewModels
 
             try
             {
-                SaveLog(result.Error == null ? "ok" : "failed", fields, history, result.Error);
+                SaveLog(result.NotConnected ? "offline" : result.Error == null ? "ok" : "failed", fields, history, result.Error);
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {

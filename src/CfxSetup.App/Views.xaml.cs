@@ -48,6 +48,11 @@ namespace CfxSetup.App
         public RunView() => InitializeComponent();
     }
 
+    public partial class TemplateView : UserControl
+    {
+        public TemplateView() => InitializeComponent();
+    }
+
     public partial class BuilderView : UserControl
     {
         public BuilderView() => InitializeComponent();

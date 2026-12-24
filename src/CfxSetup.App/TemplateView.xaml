@@ -1,0 +1,49 @@
+<UserControl x:Class="CfxSetup.App.TemplateView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:CfxSetup.App">
+  <UserControl.Resources>
+    <local:BindingProxy x:Key="Vm" Data="{Binding}" />
+    <Style x:Key="Label" TargetType="TextBlock">
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Width" Value="110" />
+    </Style>
+  </UserControl.Resources>
+  <DockPanel>
+    <TextBlock DockPanel.Dock="Top" Style="{StaticResource PageTitle}" Text="{Binding Loc[template_title]}" />
+    <TextBlock DockPanel.Dock="Top" Text="{Binding Loc[template_hint]}" TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,0,0,12" />
+    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+      <TextBlock Style="{StaticResource Label}" Text="{Binding Loc[template_file]}" />
+      <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="{Binding Loc[run_open]}" Command="{Binding OpenCommand}" />
+      <TextBlock Text="{Binding TemplateText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+    </DockPanel>
+    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+      <TextBlock Style="{StaticResource Label}" Text="{Binding Loc[template_id]}" />
+      <TextBox Width="220" Padding="6" Text="{Binding EquipmentId, UpdateSourceTrigger=PropertyChanged}" />
+      <TextBlock Text="{Binding Loc[template_id_hint]}" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="10,0,0,0" />
+    </StackPanel>
+    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+      <TextBlock Style="{StaticResource Label}" Text="{Binding Loc[template_line]}" />
+      <ComboBox Width="220" Padding="6" ItemsSource="{Binding Lines}" SelectedItem="{Binding Line}" />
+      <TextBlock Text="{Binding Loc[template_line_hint]}" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="10,0,0,0" />
+    </StackPanel>
+    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,10">
+      <TextBlock Style="{StaticResource Label}" Text="{Binding Loc[template_host]}" />
+      <TextBox Width="220" Padding="6" Text="{Binding Host, UpdateSourceTrigger=PropertyChanged}" />
+      <Button Margin="8,0,0,0" Content="{Binding Loc[template_this_computer]}" Command="{Binding ThisComputerCommand}" />
+    </StackPanel>
+    <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0" LastChildFill="False">
+      <Button DockPanel.Dock="Right" Margin="8,0,0,0" Style="{StaticResource PrimaryButton}" Content="{Binding Loc[template_add]}" Command="{Binding AddCommand}" />
+      <TextBlock DockPanel.Dock="Right" Text="{Binding Problem}" Foreground="#9C2222" VerticalAlignment="Center" />
+    </DockPanel>
+    <TextBlock DockPanel.Dock="Bottom" Text="{Binding Warning}" TextWrapping="Wrap" Foreground="#7A5200" Margin="0,8,0,0" />
+    <DataGrid ItemsSource="{Binding Changes}" IsReadOnly="True">
+      <DataGrid.Columns>
+        <DataGridTextColumn Header="{Binding Data.Loc[run_col_field], Source={StaticResource Vm}}" Width="*" Binding="{Binding Path, Mode=OneWay}" ElementStyle="{StaticResource Cell}" />
+        <DataGridTextColumn Header="{Binding Data.Loc[template_col_old], Source={StaticResource Vm}}" Width="*" Binding="{Binding Old, Mode=OneWay}" ElementStyle="{StaticResource Cell}" />
+        <DataGridTextColumn Header="{Binding Data.Loc[run_col_new], Source={StaticResource Vm}}" Width="*" Binding="{Binding New, Mode=OneWay}" ElementStyle="{StaticResource Cell}" />
+      </DataGrid.Columns>
+    </DataGrid>
+  </DockPanel>
+</UserControl>

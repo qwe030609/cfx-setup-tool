@@ -66,6 +66,7 @@ namespace CfxSetup.App
             _main = new MainViewModel(loc, generate, new SieLinesViewModel(store, dialogs, loc, Environment.UserName + "@" + Environment.MachineName, access),
                 new RunViewModel(recipes, connector, dialogs, loc,
                     LocalNames, Path.Combine(BaseFolder, "logs")),
+                new TemplateViewModel(store, dialogs, loc, Environment.MachineName),
                 new BuilderViewModel(scanner, connector, recipes, dialogs, loc, labels),
                 new ScanViewModel(scanner, dialogs, loc), dialogs, access);
             MainWindow = new MainWindow { DataContext = _main };

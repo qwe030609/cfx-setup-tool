@@ -114,6 +114,13 @@ namespace CfxSetup.ViewModels
                 _dialogs.ShowError(string.Join(Environment.NewLine, failures));
         }
 
+        /// <summary>加入由範本建立、尚未存成檔案的機台。</summary>
+        public void AddDevice(DeviceFile device)
+        {
+            Rows.Add(new DeviceRow(new ConfigItem(device, _store.Current), OnRowEdited, _store));
+            Revalidate();
+        }
+
         private void Remove()
         {
             Rows.Remove(Selected!);

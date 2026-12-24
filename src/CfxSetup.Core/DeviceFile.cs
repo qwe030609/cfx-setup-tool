@@ -35,6 +35,9 @@ namespace CfxSetup.Core
         /// <summary>null 表示這是原始檔，或 cfxSetup 內容不正確。</summary>
         public DeviceSetup? Setup { get; }
 
+        /// <summary>由哪一台的檔案當範本建立；從平台下載的檔案為 null。</summary>
+        public string? CreatedFrom { get; private set; }
+
         /// <summary>handle 的最後一段，例如 CFX.X00.OT00000001 的 OT00000001。</summary>
         public string EquipmentId => Handle.Split('.').Last();
 
@@ -60,7 +63,14 @@ namespace CfxSetup.Core
             var sie = AmqpEndpoint.Parse(Optional("cfxSetup.sieRemoteUrl"));
             if (_json.SelectToken("cfxSetup.schemaVersion") is JValue { Value: 1L } && MachineTypes.All.Contains(machineType) && sie != null)
                 Setup = new DeviceSetup(machineType, sie);
+            string createdFrom = Optional("cfxSetup.createdFrom");
+            CreatedFrom = createdFrom.Length > 0 ? createdFrom : null;
         }
+
+        internal JObject CloneJson() => (JObject)_json.DeepClone();
+
+        internal static DeviceFile FromTemplate(string path, JObject json, string templateHandle) =>
+            new DeviceFile(path, json) { CreatedFrom = templateHandle };
 
         public static DeviceFile Load(string path) => Parse(path, File.ReadAllText(path));
 
@@ -71,12 +81,15 @@ namespace CfxSetup.Core
         public string ToJson(string machineType, AmqpEndpoint sie)
         {
             var copy = (JObject)_json.DeepClone();
-            copy["cfxSetup"] = new JObject
+            var setup = new JObject
             {
                 ["schemaVersion"] = 1,
                 ["machineType"] = machineType,
                 ["sieRemoteUrl"] = sie.ToString(),
             };
+            if (CreatedFrom != null)
+                setup["createdFrom"] = CreatedFrom;
+            copy["cfxSetup"] = setup;
             return copy.ToString(Newtonsoft.Json.Formatting.Indented);
         }
 

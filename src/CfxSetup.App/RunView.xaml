@@ -47,7 +47,8 @@
     </DataGrid>
 
     <TextBlock DockPanel.Dock="Top" Text="{Binding ChangeText}" Foreground="{StaticResource Muted}" Margin="0,8" />
-    <CheckBox DockPanel.Dock="Top" Content="{Binding Loc[run_stopped]}" IsChecked="{Binding IsStopped}" Margin="0,2,0,10" />
+    <CheckBox DockPanel.Dock="Top" Content="{Binding Loc[run_stopped]}" IsChecked="{Binding IsStopped}" Margin="0,2,0,6" />
+    <CheckBox DockPanel.Dock="Top" Content="{Binding Loc[run_allow_offline]}" IsChecked="{Binding AllowOffline}" Margin="0,0,0,10" />
     <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,10">
       <Button Style="{StaticResource PrimaryButton}" Content="{Binding Loc[run_start]}" Command="{Binding StartCommand}" />
       <Button Content="{Binding Loc[run_stop]}" Command="{Binding StopCommand}" />

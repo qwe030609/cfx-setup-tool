@@ -47,8 +47,12 @@ namespace CfxSetup.Core
         /// <summary>是否已按過任何按鈕。還原時用來判斷只要改回欄位，還是需要重跑整個流程。</summary>
         public bool ButtonsPressed { get; }
 
-        public RunResult(Issue? error, bool buttonsPressed)
+        /// <summary>設定都已寫入，但最後沒有連上 SIE；只有允許離線設定時才會出現。</summary>
+        public bool NotConnected { get; }
+
+        public RunResult(Issue? error, bool buttonsPressed, bool notConnected = false)
         {
+            NotConnected = notConnected;
             Error = error;
             ButtonsPressed = buttonsPressed;
         }
@@ -58,6 +62,8 @@ namespace CfxSetup.Core
     public sealed class SetupRunner
     {
         private const int PollMs = 200;
+        private const int OfflineTimeoutMs = 10000;
+        private bool _notConnected;
         private const int ReadBackTimeoutMs = 2000;
         private const int WindowSettleMs = 600;
 
@@ -100,15 +106,17 @@ namespace CfxSetup.Core
             : ui.IsChecked(automationId) ? RecipeField.On : RecipeField.Off;
 
         /// <param name="fieldsOnly">只改欄位、不按按鈕。用於還原尚未生效的變更。</param>
-        public RunResult Run(IReadOnlyList<FieldDiff> fields, bool fieldsOnly, CancellationToken cancel)
+        /// <param name="allowOffline">SIE 尚未架設：最後一步等不到連線時，不視為失敗。</param>
+        public RunResult Run(IReadOnlyList<FieldDiff> fields, bool fieldsOnly, CancellationToken cancel, bool allowOffline = false)
         {
+            _notConnected = false;
             bool pressed = false;
             try
             {
                 var known = _ui.GetWindows();
 
                 if (!fieldsOnly)
-                    Execute(_recipe.Before, known, cancel, ref pressed);
+                    Execute(_recipe.Before, known, cancel, ref pressed, null);
                 foreach (var field in fields.Where(f => f.Changed))
                 {
                     Guard(known, cancel);
@@ -134,10 +142,10 @@ namespace CfxSetup.Core
 
                 if (!fieldsOnly)
                 {
-                    Execute(_recipe.Actions, known, cancel, ref pressed);
+                    Execute(_recipe.Actions, known, cancel, ref pressed, allowOffline ? _recipe.Actions.LastOrDefault() : null);
                     VerifyAll(fields, known, cancel);
                 }
-                return new RunResult(null, pressed);
+                return new RunResult(null, pressed, _notConnected);
             }
             catch (CfxFileException ex)
             {
@@ -150,7 +158,7 @@ namespace CfxSetup.Core
         }
 
         private void Execute(IEnumerable<RecipeAction> actions, IReadOnlyDictionary<IntPtr, string> known,
-            CancellationToken cancel, ref bool pressed)
+            CancellationToken cancel, ref bool pressed, RecipeAction? optional)
         {
             foreach (var action in actions)
             {
@@ -166,6 +174,16 @@ namespace CfxSetup.Core
                     _report(new RunEvent("run_click", action.Label));
                     pressed = true;
                     _ui.Click(action.AutomationId);
+                }
+                else if (action == optional)
+                {
+                    _report(new RunEvent("run_wait_offline", action.Label));
+                    _notConnected = !Poll(() =>
+                    {
+                        Guard(known, cancel);
+                        return action.Type == RecipeActionType.WaitEnabled ? _ui.IsEnabled(action.AutomationId)
+                            : _ui.IsChecked(action.AutomationId) == (action.Type == RecipeActionType.WaitChecked);
+                    }, Math.Min(action.TimeoutMs, OfflineTimeoutMs), cancel);
                 }
                 else if (action.Type == RecipeActionType.WaitEnabled)
                 {

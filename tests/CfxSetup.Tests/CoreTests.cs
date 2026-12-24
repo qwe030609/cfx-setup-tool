@@ -153,6 +153,41 @@ public class CoreTests
     }
 
     [Fact]
+    public void 範本_自動替換所有相關欄位_其他不變()
+    {
+        string json = """
+        {"device":{"id":"old","name":"CFX.X00.OT00330001","description":"4 , H1 , NA , A003300901 , OT00330001 , H13","additionalProps":{"alias":"A","handle":"CFX.X00.OT00330001",
+        "equipment_model":"A003300901","icon_url":"OT00330001.png","index":"4","line_name":"H1"}},"syncConfig":{"protocol":"CFX-ENDPOINT","cfxEndpoint":{"handle":"CFX.X00.OT00330001",
+        "networkUri":"amqp://PC1:30100"}},"lastSynchronized":5,"modified":6,"cfxSetup":{"schemaVersion":1}}
+        """;
+        var template = DeviceFile.Parse("/t.json", json);
+        // 新設備編號與範本的部分文字重疊，也不會重複替換
+        var result = DeviceTemplate.Create(template, new DeviceIdentity("OT00330002", "PC1", "H1-NEW"), new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        var text = result.Device.ToJson("AUTO_INSERTION", new AmqpEndpoint("192.0.2.1", 30031));
+        var after = JObject.Parse(text);
+        Assert.Equal("CFX.X00.OT00330002", (string?)after["device"]!["name"]);
+        Assert.Equal("4 , PC1 , NA , A003300901 , OT00330002 , H13", (string?)after["device"]!["description"]);
+        Assert.Equal("OT00330002.png", (string?)after["device"]!["additionalProps"]!["icon_url"]);
+        Assert.Equal("A003300901", (string?)after["device"]!["additionalProps"]!["equipment_model"]);
+        Assert.Equal("amqp://H1-NEW:30100", result.Device.NetworkUri);
+        Assert.Equal((0L, 1767225600000L), ((long)after["lastSynchronized"]!, (long)after["modified"]!));
+        Assert.Equal("CFX.X00.OT00330001", (string?)after["cfxSetup"]!["createdFrom"]);
+        Assert.NotEqual("old", (string?)after["device"]!["id"]);
+        Assert.Equal(10, result.Changes.Count);
+        Assert.Equal("CFX.X00.OT00330001", DeviceFile.Parse("/x.json", text).CreatedFrom);
+        Assert.Equal("CFX.X00.OT00330001", template.Handle);   // 範本本身不受影響
+        Assert.True(DeviceTemplate.SameKind(template, "OT00339999"));
+        Assert.False(DeviceTemplate.SameKind(template, "OT00380001"));
+    }
+
+    [Theory]
+    [InlineData(" ot00000001 ", "OT00000001")]
+    [InlineData("CFX.A00.OT00000001", "OT00000001")]
+    [InlineData("OT0000001", null)]
+    [InlineData("", null)]
+    public void 設備編號格式(string text, string? expected) => Assert.Equal(expected, DeviceIdentity.ParseEquipmentId(text));
+
+    [Fact]
     public void Sie_存檔後可讀回相同內容()
     {
         using var folder = new TempFolder();

@@ -27,6 +27,7 @@ namespace CfxSetup.ViewModels
         public GenerateViewModel Generate { get; }
         public SieLinesViewModel SieLines { get; }
         public RunViewModel Run { get; }
+        public TemplateViewModel Template { get; }
         public BuilderViewModel Builder { get; }
         public ScanViewModel Scan { get; }
 
@@ -37,13 +38,20 @@ namespace CfxSetup.ViewModels
             new LanguageOption("en", "English"),
         };
 
-        public MainViewModel(Localizer loc, GenerateViewModel generate, SieLinesViewModel sieLines, RunViewModel run, BuilderViewModel builder, ScanViewModel scan, IDialogs dialogs, AccessControl access)
+        public MainViewModel(Localizer loc, GenerateViewModel generate, SieLinesViewModel sieLines, RunViewModel run, TemplateViewModel template, BuilderViewModel builder, ScanViewModel scan, IDialogs dialogs, AccessControl access)
         {
             Loc = loc;
             Generate = generate;
             SieLines = sieLines;
             Run = run;
             Builder = builder;
+            Template = template;
+            template.Created += (_, device) =>
+            {
+                generate.AddDevice(device);
+                if (_dialogs!.Confirm(Loc.Format("template_added", device.EquipmentId)))
+                    IsGeneratePage = true;
+            };
             Scan = scan;
             _page = generate;
             _dialogs = dialogs;
@@ -141,6 +149,7 @@ namespace CfxSetup.ViewModels
                 Raise(nameof(IsGeneratePage));
                 Raise(nameof(IsSiePage));
                 Raise(nameof(IsRunPage));
+                Raise(nameof(IsTemplatePage));
                 Raise(nameof(IsBuilderPage));
                 Raise(nameof(IsScanPage));
             }
@@ -186,6 +195,12 @@ namespace CfxSetup.ViewModels
                 Page = Run;
                 Run.Open(mine);
             }
+        }
+
+        public bool IsTemplatePage
+        {
+            get => Page == Template;
+            set { if (value && IsT1B) Page = Template; }
         }
 
         public bool IsBuilderPage

@@ -40,7 +40,7 @@ public class AccessTests : IDisposable
         var machine = new FakeMachine();
         return new MainViewModel(loc, new GenerateViewModel(_store, _dialogs, loc), new SieLinesViewModel(_store, _dialogs, loc, "me", access),
             new RunViewModel(recipes, machine, _dialogs, loc, () => new[] { "HOST" }, _folder.File("logs")),
-            new BuilderViewModel(new NoScanner(), machine, recipes, _dialogs, loc), new ScanViewModel(new NoScanner(), _dialogs, loc), _dialogs, access);
+            new TemplateViewModel(_store, _dialogs, loc, "HOST"), new BuilderViewModel(new NoScanner(), machine, recipes, _dialogs, loc), new ScanViewModel(new NoScanner(), _dialogs, loc), _dialogs, access);
     }
 
     private void SetPassword(MainViewModel main, params string?[] answers)
@@ -84,7 +84,7 @@ public class AccessTests : IDisposable
         Assert.False(_store.IsLocked);
         Assert.True(sie.CopyIpCommand.CanExecute());
 
-        main.IsGeneratePage = main.IsBuilderPage = main.IsScanPage = true;
+        main.IsGeneratePage = main.IsTemplatePage = main.IsBuilderPage = main.IsScanPage = true;
         Assert.True(main.IsSiePage);   // 其他頁面無法進入
     }
 
