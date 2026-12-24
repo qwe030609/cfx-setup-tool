@@ -15,7 +15,8 @@ namespace CfxSetup.App
     public partial class App : Application
     {
         private static readonly string BaseFolder = AppDomain.CurrentDomain.BaseDirectory;
-        private static readonly string SettingsPath = Path.Combine(BaseFolder, "settings.json");
+        private static readonly StorageFolders Folders = new StorageFolders(BaseFolder, StorageFolders.IsNetwork(BaseFolder),
+            Environment.MachineName, Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
 
         private AppSettings _settings = new AppSettings();
         private MainViewModel? _main;
@@ -31,7 +32,7 @@ namespace CfxSetup.App
             base.OnStartup(e);
             DownloadMark.RemoveFromOwnFiles(BaseFolder);
 
-            _settings = AppSettings.Load(SettingsPath);
+            _settings = AppSettings.Load(Folders.SettingsPath);
             var loc = Localizer.Load(Path.Combine(BaseFolder, "lang"));
             loc.Language = _settings.Language;
 
@@ -68,7 +69,7 @@ namespace CfxSetup.App
             var access = new AccessControl(Path.Combine(BaseFolder, "t1b_password.json"));
             _main = new MainViewModel(loc, generate, new SieLinesViewModel(store, dialogs, loc, Environment.UserName + "@" + Environment.MachineName, access),
                 new RunViewModel(recipes, connector, new WindowsProgramHost(), dialogs, loc,
-                    LocalNames, Path.Combine(BaseFolder, "logs")),
+                    LocalNames, Folders.LogFolders),
                 new TemplateViewModel(store, dialogs, loc, Environment.MachineName),
                 new BuilderViewModel(scanner, connector, recipes, dialogs, loc, labels),
                 new ScanViewModel(scanner, dialogs, loc), dialogs, access);
@@ -96,7 +97,7 @@ namespace CfxSetup.App
                 _settings.OutputFolder = _main.Generate.OutputFolder;
                 try
                 {
-                    _settings.Save(SettingsPath);
+                    _settings.Save(Folders.SettingsPath);
                 }
                 catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
                 {

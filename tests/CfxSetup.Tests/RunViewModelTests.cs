@@ -12,18 +12,24 @@ public class RunViewModelTests : IDisposable
     private readonly string _file;
     private string _computer = "HOST000001";
     private readonly RunViewModel _run;
+    private readonly SynchronizationContext? _originalContext = SynchronizationContext.Current;
 
     public RunViewModelTests()
     {
+        SynchronizationContext.SetSynchronizationContext(new SerialContext());
         Directory.CreateDirectory(_folder.File("recipes"));
         File.Copy(Path.Combine(AppContext.BaseDirectory, "samples", "recipe.sample.json"), _folder.File("recipes/r.json"));
         _file = _folder.Write("d.json", DeviceFile.Parse("/a.json", TestData.Json(host: "HOST000001"))
             .ToJson("AUTO_INSERTION", new AmqpEndpoint("192.0.2.10", 30031)));
         _run = new RunViewModel(new RecipeStore(_folder.File("recipes")), _machine, _host, _dialogs, TestData.Loc(),
-            () => new[] { _computer }, _folder.File("logs"), _ => { });
+            () => new[] { _computer }, new[] { _folder.File("logs"), _folder.File("local") }, _ => { });
     }
 
-    public void Dispose() => _folder.Dispose();
+    public void Dispose()
+    {
+        SynchronizationContext.SetSynchronizationContext(_originalContext);
+        _folder.Dispose();
+    }
 
     private string[] Logs(string kind) =>
         Directory.Exists(_folder.File("logs")) ? Directory.GetFiles(_folder.File("logs"), $"*_{kind}.txt") : Array.Empty<string>();
@@ -129,6 +135,7 @@ public class RunViewModelTests : IDisposable
     {
         await _run.OpenAsync(_file);
         _folder.Write("logs", "not a folder");
+        _folder.Write("local", "not a folder");
         await _run.StartAsync();
         Assert.Contains("E-317", _run.ResultText);
         Assert.Empty(_machine.Log);
@@ -256,6 +263,31 @@ public class RunViewModelTests : IDisposable
         await _run.OpenAsync(_file);
         Assert.False(_run.CanRestart);
         Assert.False(_run.RestartCommand.CanExecute());
+    }
+
+    [Fact]
+    public async Task 共用資料夾不能寫入時_備份與記錄改存本機()
+    {
+        File.WriteAllText(_folder.File("logs"), "");   // 同名檔案讓資料夾無法建立
+        await _run.OpenAsync(_file);
+        await _run.StartAsync();
+        Assert.True(_run.IsSuccess, _run.ResultText);
+        Assert.Equal(2, Directory.GetFiles(_folder.File("local")).Length);
+        Assert.Contains(_folder.File("local"), _run.Log.Last());
+        Assert.Empty(_dialogs.Errors);
+    }
+
+    [Fact]
+    public void 共用資料夾_設定存本機_記錄依電腦分開()
+    {
+        var shared = new StorageFolders("/share", true, "PC1", "/local");
+        Assert.Equal(Path.Combine("/local", "CfxSetup", "settings.json"), shared.SettingsPath);
+        Assert.Equal(new[] { Path.Combine("/share", "logs", "PC1"), Path.Combine("/local", "CfxSetup", "logs") }, shared.LogFolders);
+        var own = new StorageFolders("/tool", false, "PC1", "/local");
+        Assert.Equal(Path.Combine("/tool", "settings.json"), own.SettingsPath);
+        Assert.Equal(Path.Combine("/tool", "logs"), own.LogFolders[0]);
+        Assert.True(StorageFolders.IsNetwork(@"\\server\share\CfxSetup\"));
+        Assert.False(StorageFolders.IsNetwork(Path.GetTempPath()));
     }
 
     [Fact]

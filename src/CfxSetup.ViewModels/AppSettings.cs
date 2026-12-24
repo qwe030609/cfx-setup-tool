@@ -24,6 +24,10 @@ namespace CfxSetup.ViewModels
             }
         }
 
-        public void Save(string path) => File.WriteAllText(path, JsonConvert.SerializeObject(this, Formatting.Indented));
+        public void Save(string path)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, JsonConvert.SerializeObject(this, Formatting.Indented));
+        }
     }
 }

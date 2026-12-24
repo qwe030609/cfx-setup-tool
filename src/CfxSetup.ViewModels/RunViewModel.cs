@@ -55,7 +55,7 @@ namespace CfxSetup.ViewModels
         private readonly IProgramHost _host;
         private readonly IDialogs _dialogs;
         private readonly Func<IReadOnlyCollection<string>> _localNames;
-        private readonly string _logFolder;
+        private readonly IReadOnlyList<string> _logFolders;
         private readonly Action<int>? _delay;
 
         private ConfigFile? _selectedFile;
@@ -83,16 +83,17 @@ namespace CfxSetup.ViewModels
         public RelayCommand RestoreCommand { get; }
         public RelayCommand RestartCommand { get; }
 
+        /// <param name="logFolders">依序嘗試；前面的寫不進去（例如唯讀的共用資料夾）才用下一個。</param>
         /// <param name="localNames">這台電腦的名稱與 IP，用來確認檔案沒有拿錯。</param>
         public RunViewModel(RecipeStore recipes, IUiConnector connector, IProgramHost host, IDialogs dialogs, Localizer loc,
-            Func<IReadOnlyCollection<string>> localNames, string logFolder, Action<int>? delay = null)
+            Func<IReadOnlyCollection<string>> localNames, IReadOnlyList<string> logFolders, Action<int>? delay = null)
         {
             _recipes = recipes;
             _connector = connector;
             _host = host;
             _dialogs = dialogs;
             _localNames = localNames;
-            _logFolder = logFolder;
+            _logFolders = logFolders;
             _delay = delay;
             Loc = loc;
             OpenCommand = new RelayCommand(async () => await BrowseAsync(), () => !IsBusy);
@@ -512,7 +513,7 @@ namespace CfxSetup.ViewModels
         {
             try
             {
-                SaveLog(kind, fields, history, error);
+                Log.Add(Loc.Format("run_log_saved", SaveLog(kind, fields, history, error)));
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
@@ -520,9 +521,9 @@ namespace CfxSetup.ViewModels
             }
         }
 
-        private void SaveLog(string kind, IEnumerable<FieldDiff> fields, IEnumerable<RunEvent> history, Issue? error)
+        /// <summary>回傳實際存放的路徑；所有資料夾都寫不進去時丟出例外。</summary>
+        private string SaveLog(string kind, IEnumerable<FieldDiff> fields, IEnumerable<RunEvent> history, Issue? error)
         {
-            Directory.CreateDirectory(_logFolder);
             var text = new StringBuilder();
             text.AppendLine($"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  {_device!.Handle}  {Environment.MachineName}  {kind}");
             foreach (var f in fields)
@@ -531,8 +532,21 @@ namespace CfxSetup.ViewModels
                 text.AppendLine("  " + e.Key + " " + string.Join(" ", e.Args));
             if (error != null)
                 text.AppendLine("  " + error.Code + " " + string.Join(" | ", error.Args));
-            File.WriteAllText(Path.Combine(_logFolder, $"{DateTime.Now:yyyyMMdd-HHmmssfff}_{_device.EquipmentId}_{kind}.txt"),
-                text.ToString(), Encoding.UTF8);
+            string name = $"{DateTime.Now:yyyyMMdd-HHmmssfff}_{_device.EquipmentId}_{kind}.txt";
+            for (int i = 0; ; i++)
+            {
+                try
+                {
+                    Directory.CreateDirectory(_logFolders[i]);
+                    string path = Path.Combine(_logFolders[i], name);
+                    File.WriteAllText(path, text.ToString(), Encoding.UTF8);
+                    return path;
+                }
+                catch (Exception ex) when (i < _logFolders.Count - 1 && (ex is IOException || ex is UnauthorizedAccessException))
+                {
+                    // 改用下一個資料夾
+                }
+            }
         }
 
         private void ShowFailure(Issue issue, bool buttonsPressed = false)

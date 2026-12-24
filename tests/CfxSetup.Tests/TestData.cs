@@ -71,3 +71,18 @@ internal sealed class FakeDialogs : IDialogs
     public void ShowError(string message) => Errors.Add(message);
     public void ShowInfo(string message) => Infos.Add(message);
 }
+
+/// <summary>
+/// 模擬 WPF 的 UI 執行緒：回報進度時一次只執行一個，而且保持順序。
+/// 沒有它，Progress 會在多個執行緒同時修改 ObservableCollection，讓測試程式當掉。
+/// </summary>
+internal sealed class SerialContext : SynchronizationContext
+{
+    private readonly object _gate = new();
+
+    public override void Post(SendOrPostCallback d, object? state)
+    {
+        lock (_gate)
+            d(state);
+    }
+}
