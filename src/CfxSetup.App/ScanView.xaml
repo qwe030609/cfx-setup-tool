@@ -7,12 +7,13 @@
     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
       <Button Content="{Binding Loc[scan_refresh]}" Command="{Binding RefreshCommand}" />
       <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="{Binding Loc[scan_save]}" Command="{Binding SaveCommand}" />
+      <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="{Binding Loc[scan_track]}" Command="{Binding TrackCommand}" />
       <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="{Binding Loc[scan_diagnose]}" Command="{Binding DiagnoseCommand}" />
       <Button DockPanel.Dock="Right" Margin="8,0,0,0" Style="{StaticResource PrimaryButton}" Content="{Binding Loc[scan_run]}" Command="{Binding ScanCommand}" />
       <ComboBox ItemsSource="{Binding Windows}" SelectedItem="{Binding Selected}" VerticalAlignment="Center" Padding="6" />
     </DockPanel>
     <TextBlock DockPanel.Dock="Top" Text="{Binding Loc[scan_diagnose_hint]}" TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="12.5" Margin="0,0,0,8" />
-    <TextBlock DockPanel.Dock="Bottom" Text="{Binding StatusText}" Foreground="{StaticResource Muted}" Margin="0,8,0,0" />
+    <TextBlock DockPanel.Dock="Bottom" Text="{Binding StatusText}" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="0,8,0,0" />
     <TextBox Text="{Binding Result, Mode=OneWay}" IsReadOnly="True" FontFamily="Consolas" FontSize="12" Padding="8"
              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" />
   </DockPanel>

@@ -77,9 +77,6 @@ namespace CfxSetup.Automation
             return result;
         }
 
-        /// <summary>設定值中固定不變的部分，用來找出機台程式的設定檔。</summary>
-        private static readonly string[] ConfigKeywords = { "inline-control", "eqpevent" };
-
         public string Diagnose(WindowInfo window)
         {
             var text = new StringBuilder();
@@ -97,9 +94,9 @@ namespace CfxSetup.Automation
                 string? exe = ProcessWindows.ExePath(window.Handle);
                 if (exe == null)
                     return "(program path unavailable)";
-                string folder = Path.GetDirectoryName(exe)!;
-                var found = ConfigFileSearch.Find(folder, ConfigKeywords, TimeSpan.FromSeconds(30));
-                return "Searched: " + folder + Environment.NewLine + (found.Count == 0 ? "(none)" : string.Join(Environment.NewLine, found));
+                var folders = SearchFolders(exe);
+                var found = ConfigFileSearch.Find(folders, ConfigFileSearch.CfxKeywords, TimeSpan.FromSeconds(60));
+                return "Searched: " + string.Join(" ; ", folders) + Environment.NewLine + (found.Count == 0 ? "(none)" : string.Join(Environment.NewLine, found));
             });
             Section(text, "Raw tree", () =>
             {
@@ -107,6 +104,29 @@ namespace CfxSetup.Automation
                 return Read(automation.FromHandle(window.Handle), ref remaining, e => RawChildren(e, walker)).ToText();
             });
             return text.ToString();
+        }
+
+        /// <summary>程式資料夾、它的上一層，以及程式常用來存設定的位置。</summary>
+        private static List<string> SearchFolders(string exe)
+        {
+            var folder = new DirectoryInfo(Path.GetDirectoryName(exe)!);
+            var folders = new List<string> { folder.FullName };
+            if (folder.Parent?.Parent != null)   // 上一層是磁碟根目錄時範圍太大
+                folders.Add(folder.Parent.FullName);
+            folders.AddRange(new[]
+            {
+                Environment.SpecialFolder.CommonApplicationData, Environment.SpecialFolder.ApplicationData,
+                Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolder.MyDocuments,
+            }.Select(Environment.GetFolderPath).Where(f => f.Length > 0));
+            return folders;
+        }
+
+        public IDisposable StartTracking(out Func<string> report)
+        {
+            var drives = DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady).Select(d => d.RootDirectory.FullName);
+            var tracker = new FileChangeTracker(drives);
+            report = () => tracker.Report(ConfigFileSearch.CfxKeywords);
+            return tracker;
         }
 
         /// <summary>各項互相獨立，其中一項失敗仍保留其他結果。</summary>

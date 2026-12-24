@@ -142,6 +142,11 @@ public class RunViewModelTests : IDisposable
         public ElementInfo Scan(WindowInfo window) => throw new NotSupportedException();
         public IReadOnlyList<RelatedWindow> ScanRelated(WindowInfo window) => throw new NotSupportedException();
         public string Diagnose(WindowInfo window) => "diagnosis " + window.Title;
+        public IDisposable StartTracking(out Func<string> report)
+        {
+            report = () => "tracked";
+            return new MemoryStream();
+        }
     }
 
     [Fact]

@@ -3,82 +3,107 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Text;
 
 namespace CfxSetup.Core
 {
     /// <summary>
-    /// 在機台程式的資料夾中，尋找含有 CFX 設定值的文字檔。畫面無法操作時，改設定檔是另一個選擇。
-    /// 只讀取，而且只回報含有關鍵字的那幾行。
+    /// 尋找存放 CFX 設定的檔案，包含資料庫等非文字檔。畫面無法操作時，改設定檔是另一個選擇。
+    /// 只讀取，而且只回報關鍵字附近的一小段內容。
     /// </summary>
     public static class ConfigFileSearch
     {
-        private const long MaxBytes = 5 * 1024 * 1024;
-        private const int MaxLinesPerFile = 5;
-        private const int MaxLineLength = 200;
+        private const long MaxBytes = 20 * 1024 * 1024;
+        private const int MaxFiles = 40;
+        private const int MaxHitsPerFile = 3;
+        private const int Context = 60;
 
-        private static readonly string[] Extensions =
+        /// <summary>設定值中固定或有明確格式的部分。</summary>
+        public static readonly string[] CfxKeywords = { "inline-control", "eqpevent", "amqp://" };
+
+        private static readonly string[] SkippedExtensions =
         {
-            ".json", ".xml", ".ini", ".config", ".cfg", ".conf", ".txt", ".yaml", ".yml", ".csv", ".dat", ".settings", ".toml",
+            ".exe", ".dll", ".pdb", ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".ico", ".mp4", ".avi", ".zip", ".7z", ".rar", ".msi", ".cab", ".ttf",
         };
 
-        public static IReadOnlyList<string> Find(string folder, IReadOnlyList<string> keywords, TimeSpan timeout)
+        /// <summary>依序搜尋多個資料夾，時間共用。重複的資料夾只搜尋一次。</summary>
+        public static IReadOnlyList<string> Find(IEnumerable<string> folders, IReadOnlyList<string> keywords, TimeSpan timeout)
         {
             var result = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var watch = Stopwatch.StartNew();
-            foreach (string file in Files(folder))
+            int files = 0;
+            foreach (string file in folders.SelectMany(f => Files(f, seen)))
             {
-                if (watch.Elapsed > timeout)
+                if (watch.Elapsed > timeout || files >= MaxFiles)
                 {
-                    result.Add("(search stopped: time limit)");
+                    result.Add(files >= MaxFiles ? "(search stopped: too many files)" : "(search stopped: time limit)");
                     break;
                 }
-                try
-                {
-                    if (!Extensions.Contains(Path.GetExtension(file).ToLowerInvariant()) || new FileInfo(file).Length > MaxBytes)
-                        continue;
-                    var lines = ReadLines(file).Select((text, i) => new { text, number = i + 1 })
-                        .Where(l => keywords.Any(k => l.text.IndexOf(k, StringComparison.OrdinalIgnoreCase) >= 0))
-                        .Take(MaxLinesPerFile).ToList();
-                    if (lines.Count == 0)
-                        continue;
-                    result.Add(file);
-                    result.AddRange(lines.Select(l => $"  {l.number}: {Shorten(l.text, keywords)}"));
-                }
-                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
-                {
-                    // 使用中或沒有權限的檔案略過
-                }
+                var hits = Hits(file, keywords);
+                if (hits.Count == 0)
+                    continue;
+                files++;
+                result.Add(file);
+                result.AddRange(hits.Select(h => "  " + h));
             }
             return result;
         }
 
-        private static IEnumerable<string> ReadLines(string file)
+        /// <summary>檔案中關鍵字附近的內容；讀不到或沒有時為空清單。</summary>
+        public static IReadOnlyList<string> Hits(string file, IReadOnlyList<string> keywords)
         {
-            // 機台程式可能正開著這個檔案，要允許共用才讀得到
-            using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            using var reader = new StreamReader(stream);
-            while (reader.ReadLine() is { } line)
-                yield return line;
+            try
+            {
+                var info = new FileInfo(file);
+                if (!info.Exists || info.Length > MaxBytes || SkippedExtensions.Contains(info.Extension.ToLowerInvariant()))
+                    return Array.Empty<string>();
+
+                byte[] bytes;
+                // 機台程式可能正開著這個檔案，要允許共用才讀得到
+                using (var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                using (var memory = new MemoryStream())
+                {
+                    stream.CopyTo(memory);
+                    bytes = memory.ToArray();
+                }
+                // 一個位元組對應一個字元，文字檔與二進位檔都能搜尋；去掉 \0 後，UTF-16 的英數字也找得到
+                string text = Encoding.GetEncoding(28591).GetString(bytes).Replace("\0", "");
+                var hits = new List<string>();
+                foreach (string keyword in keywords)
+                {
+                    int at = text.IndexOf(keyword, StringComparison.OrdinalIgnoreCase);
+                    if (at >= 0 && hits.Count < MaxHitsPerFile)
+                        hits.Add(Around(text, at, keyword.Length));
+                }
+                return hits.Distinct().ToList();
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                return Array.Empty<string>();
+            }
         }
 
-        /// <summary>整份檔案寫成一行時，只取關鍵字附近的內容。</summary>
-        private static string Shorten(string line, IReadOnlyList<string> keywords)
+        private static string Around(string text, int at, int length)
         {
-            string text = line.Trim();
-            if (text.Length <= MaxLineLength)
-                return text;
-            int at = keywords.Select(k => text.IndexOf(k, StringComparison.OrdinalIgnoreCase)).Where(i => i >= 0).Min();
-            int start = Math.Max(0, Math.Min(at - MaxLineLength / 2, text.Length - MaxLineLength));
-            return "..." + text.Substring(start, MaxLineLength) + "...";
+            int start = Math.Max(0, at - Context), end = Math.Min(text.Length, at + length + Context);
+            // 只取同一行，避免帶出不相關的內容
+            int before = text.LastIndexOf('\n', at), after = text.IndexOf('\n', at);
+            start = Math.Max(start, before + 1);
+            if (after >= 0)
+                end = Math.Min(end, after);
+            return new string(text.Substring(start, end - start).Select(c => c >= ' ' && c <= '~' ? c : '.').ToArray()).Trim('.', ' ');
         }
 
-        private static IEnumerable<string> Files(string root)
+        private static IEnumerable<string> Files(string root, HashSet<string> seen)
         {
             var folders = new Stack<string>();
             folders.Push(root);
             while (folders.Count > 0)
             {
                 string folder = folders.Pop();
+                if (!seen.Add(folder.TrimEnd('\\', '/')))
+                    continue;
                 string[] files, children;
                 try
                 {

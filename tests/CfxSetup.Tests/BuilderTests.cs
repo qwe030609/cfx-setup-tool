@@ -29,6 +29,11 @@ public class BuilderTests : IDisposable
         public ElementInfo Scan(WindowInfo window) => tree();
         public IReadOnlyList<RelatedWindow> ScanRelated(WindowInfo window) => related();
         public string Diagnose(WindowInfo window) => "diagnosis " + window.Title;
+        public IDisposable StartTracking(out Func<string> report)
+        {
+            report = () => "tracked";
+            return new MemoryStream();
+        }
     }
 
     private static ElementInfo E(string type, string id = "", string name = "", string? value = null, int x = 0, int y = 0, string? toggle = null) =>

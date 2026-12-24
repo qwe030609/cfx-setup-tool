@@ -41,6 +41,9 @@ namespace CfxSetup.ViewModels
 
         /// <summary>收集判斷「為什麼讀不到欄位」所需的資訊，包含滑鼠所指與目前焦點的元素。只讀取。</summary>
         string Diagnose(WindowInfo window);
+
+        /// <summary>開始記錄這台電腦上被寫入的檔案；呼叫 report 取得結果，Dispose 停止。</summary>
+        IDisposable StartTracking(out Func<string> report);
     }
 
     /// <summary>視窗掃描：列出目標視窗的所有元素，用來建立 recipe 的定位資訊。</summary>
@@ -53,6 +56,7 @@ namespace CfxSetup.ViewModels
         private string _result = "";
         private int _count;
         private int _secondsLeft;
+        private string _countdownKey = "scan_countdown";
         private bool _isDiagnosis;
         private readonly Func<int, Task> _delay;
 
@@ -61,6 +65,7 @@ namespace CfxSetup.ViewModels
         public RelayCommand RefreshCommand { get; }
         public RelayCommand ScanCommand { get; }
         public RelayCommand DiagnoseCommand { get; }
+        public RelayCommand TrackCommand { get; }
         public RelayCommand SaveCommand { get; }
 
         public ScanViewModel(IWindowScanner scanner, IDialogs dialogs, Localizer loc, Func<int, Task>? delay = null)
@@ -72,6 +77,7 @@ namespace CfxSetup.ViewModels
             RefreshCommand = new RelayCommand(async () => await RefreshAsync(), () => !IsBusy);
             ScanCommand = new RelayCommand(async () => await ScanAsync(), () => !IsBusy && Selected != null);
             DiagnoseCommand = new RelayCommand(async () => await DiagnoseAsync(), () => !IsBusy && Selected != null);
+            TrackCommand = new RelayCommand(async () => await TrackAsync(), () => !IsBusy);
             SaveCommand = new RelayCommand(Save, () => !IsBusy && Result.Length > 0);
             loc.LanguageChanged += (_, _) => Raise(nameof(StatusText));
         }
@@ -100,6 +106,7 @@ namespace CfxSetup.ViewModels
                 RefreshCommand.Refresh();
                 ScanCommand.Refresh();
                 DiagnoseCommand.Refresh();
+                TrackCommand.Refresh();
                 SaveCommand.Refresh();
             }
         }
@@ -111,7 +118,7 @@ namespace CfxSetup.ViewModels
         }
 
         public string StatusText =>
-            _secondsLeft > 0 ? Loc.Format("scan_countdown", _secondsLeft) : IsBusy ? Loc["scan_busy"] : _isDiagnosis ? Loc["scan_diagnosed"] : Result.Length > 0 ? Loc.Format("scan_count", _count) : "";
+            _secondsLeft > 0 ? Loc.Format(_countdownKey, _secondsLeft) : IsBusy ? Loc["scan_busy"] : _isDiagnosis ? Loc["scan_diagnosed"] : Result.Length > 0 ? Loc.Format("scan_count", _count) : "";
 
         public Task RefreshAsync() => RunAsync(async () =>
         {
@@ -137,9 +144,28 @@ namespace CfxSetup.ViewModels
             var window = Selected!;
             Result = "";
             _isDiagnosis = true;
+            await CountdownAsync("scan_countdown", 8);
+            Result = await Task.Run(() => _scanner.Diagnose(window));
+        });
+
+        /// <summary>使用者在倒數期間於機台程式按 Save，藉此找出設定寫到哪個檔案。</summary>
+        public Task TrackAsync() => RunAsync(async () =>
+        {
+            Result = "";
+            _isDiagnosis = true;
+            using (_scanner.StartTracking(out var report))
+            {
+                await CountdownAsync("scan_track_countdown", 30);
+                Result = await Task.Run(report);
+            }
+        });
+
+        private async Task CountdownAsync(string key, int seconds)
+        {
+            _countdownKey = key;
             try
             {
-                for (_secondsLeft = 8; _secondsLeft > 0; _secondsLeft--)
+                for (_secondsLeft = seconds; _secondsLeft > 0; _secondsLeft--)
                 {
                     Raise(nameof(StatusText));
                     await _delay(1000);
@@ -150,8 +176,7 @@ namespace CfxSetup.ViewModels
                 _secondsLeft = 0;
                 Raise(nameof(StatusText));
             }
-            Result = await Task.Run(() => _scanner.Diagnose(window));
-        });
+        }
 
         private async Task RunAsync(Func<Task> work)
         {

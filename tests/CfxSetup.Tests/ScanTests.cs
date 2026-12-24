@@ -12,6 +12,11 @@ public class ScanTests
         public ElementInfo Scan(WindowInfo window) => Failure != null ? throw Failure : Tree();
         public IReadOnlyList<RelatedWindow> ScanRelated(WindowInfo window) => Array.Empty<RelatedWindow>();
         public string Diagnose(WindowInfo window) => "diagnosis " + window.Title;
+        public IDisposable StartTracking(out Func<string> report)
+        {
+            report = () => "tracked";
+            return new MemoryStream();
+        }
     }
 
     private static ElementInfo Tree() => new()
@@ -80,19 +85,44 @@ public class ScanTests
     }
 
     [Fact]
-    public void 尋找設定檔_只回報含關鍵字的行()
+    public async Task 追蹤存檔_不需選擇視窗()
+    {
+        await _scan.TrackAsync();
+        Assert.Equal(30, _waits);
+        Assert.Equal("tracked", _scan.Result);
+    }
+
+    [Fact]
+    public void 尋找設定檔_含二進位與UTF16_只回報關鍵字附近()
     {
         using var folder = new TempFolder();
         Directory.CreateDirectory(folder.File("a/b"));
         folder.Write("a/b/sys.xml", "<x>\n<password>secret</password>\n<addr>key-word</addr>\n</x>");
         folder.Write("one.json", new string('x', 900) + "KEY-WORD" + new string('y', 900));
+        File.WriteAllBytes(folder.File("data.db"), new byte[] { 0, 1, 255 }.Concat(System.Text.Encoding.Unicode.GetBytes("key-word")).ToArray());
         folder.Write("skip.exe", "key-word");
         folder.Write("none.ini", "nothing");
-        var found = ConfigFileSearch.Find(folder.Path, new[] { "key-word" }, TimeSpan.FromSeconds(10));
-        Assert.Equal(4, found.Count);
-        Assert.Contains("  3: <addr>key-word</addr>", found);
+        var found = ConfigFileSearch.Find(new[] { folder.File("a"), folder.Path }, new[] { "key-word" }, TimeSpan.FromSeconds(10));
+        Assert.Equal(6, found.Count);   // 三個檔案各兩行，重疊的資料夾不重複
+        Assert.Contains("  <addr>key-word</addr>", found);
         Assert.DoesNotContain(found, l => l.Contains("secret"));
-        Assert.Contains(found, l => l.Contains("KEY-WORD") && l.Length < 230);
+        Assert.All(found.Where(l => l.StartsWith("  ")), l => Assert.True(l.Length < 140));
+    }
+
+    [Fact]
+    public async Task 追蹤檔案變更_含設定值的排最前()
+    {
+        using var folder = new TempFolder();
+        folder.Write("old.txt", "key-word");
+        using var tracker = new FileChangeTracker(new[] { folder.Path });
+        await Task.Delay(100);
+        folder.Write("a.log", "x");
+        folder.Write("z.cfg", "key-word");
+        await Task.Delay(500);
+        string report = tracker.Report(new[] { "key-word" });
+        Assert.StartsWith("2 file(s)", report);
+        Assert.True(report.IndexOf("z.cfg") < report.IndexOf("a.log"));
+        Assert.DoesNotContain("old.txt", report);
     }
 
     [Fact]
