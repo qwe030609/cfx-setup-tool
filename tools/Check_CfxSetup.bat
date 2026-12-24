@@ -23,9 +23,12 @@ dir /r "%~dp0." >> "%OUT%" 2>&1
 dir "%~dp0lang" >> "%OUT%" 2>&1
 
 call :Title "4. Start CfxSetup.exe"
+net session >nul 2>&1
+if errorlevel 1 (echo Administrator: no>> "%OUT%") else (echo Administrator: yes>> "%OUT%")
 if not exist "%~dp0CfxSetup.exe" echo CfxSetup.exe is NOT in this folder >> "%OUT%"
 if not exist "%~dp0CfxSetup.exe" goto Events
-start "" "%~dp0CfxSetup.exe" >> "%OUT%" 2>&1
+:: No redirection here: the started program would inherit and lock the result file
+start "" "%~dp0CfxSetup.exe"
 echo start result: %errorlevel% >> "%OUT%"
 ping -n 9 127.0.0.1 >nul
 tasklist /FI "IMAGENAME eq CfxSetup.exe" >> "%OUT%" 2>&1
