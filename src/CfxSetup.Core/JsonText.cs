@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using System.Text;
 using Newtonsoft.Json;
@@ -35,14 +36,29 @@ namespace CfxSetup.Core
         }
 
         /// <summary>先寫暫存檔再取代，避免中途失敗留下不完整的檔案。</summary>
-        public static void WriteFile(string path, string text)
+        public static void WriteFile(string path, string text) =>
+            WriteFile(path, text, (temp, target) => File.Replace(temp, target, destinationBackupFileName: null, ignoreMetadataErrors: true));
+
+        internal static void WriteFile(string path, string text, Action<string, string> replace)
         {
             string temp = path + ".tmp";
             File.WriteAllText(temp, text, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-            if (File.Exists(path))
-                File.Replace(temp, path, destinationBackupFileName: null);
-            else
+            if (!File.Exists(path))
+            {
                 File.Move(temp, path);
+                return;
+            }
+            try
+            {
+                replace(temp, path);
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                // 共用資料夾常因權限不足而不能「取代」檔案，但仍可覆寫內容。
+                // 覆寫也失敗時會丟出例外，完整的新內容仍留在暫存檔
+                File.Copy(temp, path, overwrite: true);
+                File.Delete(temp);
+            }
         }
     }
 }

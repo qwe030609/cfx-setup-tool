@@ -187,6 +187,20 @@ public class CoreTests
     [InlineData("", null)]
     public void 設備編號格式(string text, string? expected) => Assert.Equal(expected, DeviceIdentity.ParseEquipmentId(text));
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void 存檔_不能取代檔案時改為覆寫(bool denied)
+    {
+        using var folder = new TempFolder();
+        string path = folder.Write("a.json", "old content that is longer");
+        JsonText.WriteFile(path, "new", (_, _) => throw (denied ? new UnauthorizedAccessException() : new IOException()));
+        Assert.Equal("new", File.ReadAllText(path));
+        Assert.False(File.Exists(path + ".tmp"));
+        JsonText.WriteFile(path, "again");
+        Assert.Equal("again", File.ReadAllText(path));
+    }
+
     [Fact]
     public void Sie_存檔後可讀回相同內容()
     {
