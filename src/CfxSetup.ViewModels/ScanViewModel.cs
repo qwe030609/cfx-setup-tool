@@ -38,6 +38,9 @@ namespace CfxSetup.ViewModels
 
         /// <summary>同一個程式的其他視窗，不包含 window 本身。</summary>
         IReadOnlyList<RelatedWindow> ScanRelated(WindowInfo window);
+
+        /// <summary>收集判斷「為什麼讀不到欄位」所需的資訊，包含滑鼠所指與目前焦點的元素。只讀取。</summary>
+        string Diagnose(WindowInfo window);
     }
 
     /// <summary>視窗掃描：列出目標視窗的所有元素，用來建立 recipe 的定位資訊。</summary>
@@ -49,20 +52,26 @@ namespace CfxSetup.ViewModels
         private bool _isBusy;
         private string _result = "";
         private int _count;
+        private int _secondsLeft;
+        private bool _isDiagnosis;
+        private readonly Func<int, Task> _delay;
 
         public Localizer Loc { get; }
         public IReadOnlyList<WindowInfo> Windows { get; private set; } = Array.Empty<WindowInfo>();
         public RelayCommand RefreshCommand { get; }
         public RelayCommand ScanCommand { get; }
+        public RelayCommand DiagnoseCommand { get; }
         public RelayCommand SaveCommand { get; }
 
-        public ScanViewModel(IWindowScanner scanner, IDialogs dialogs, Localizer loc)
+        public ScanViewModel(IWindowScanner scanner, IDialogs dialogs, Localizer loc, Func<int, Task>? delay = null)
         {
+            _delay = delay ?? Task.Delay;
             _scanner = scanner;
             _dialogs = dialogs;
             Loc = loc;
             RefreshCommand = new RelayCommand(async () => await RefreshAsync(), () => !IsBusy);
             ScanCommand = new RelayCommand(async () => await ScanAsync(), () => !IsBusy && Selected != null);
+            DiagnoseCommand = new RelayCommand(async () => await DiagnoseAsync(), () => !IsBusy && Selected != null);
             SaveCommand = new RelayCommand(Save, () => !IsBusy && Result.Length > 0);
             loc.LanguageChanged += (_, _) => Raise(nameof(StatusText));
         }
@@ -73,7 +82,10 @@ namespace CfxSetup.ViewModels
             set
             {
                 if (Set(ref _selected, value))
+                {
                     ScanCommand.Refresh();
+                    DiagnoseCommand.Refresh();
+                }
             }
         }
 
@@ -87,6 +99,7 @@ namespace CfxSetup.ViewModels
                 Raise(nameof(StatusText));
                 RefreshCommand.Refresh();
                 ScanCommand.Refresh();
+                DiagnoseCommand.Refresh();
                 SaveCommand.Refresh();
             }
         }
@@ -98,7 +111,7 @@ namespace CfxSetup.ViewModels
         }
 
         public string StatusText =>
-            IsBusy ? Loc["scan_busy"] : Result.Length > 0 ? Loc.Format("scan_count", _count) : "";
+            _secondsLeft > 0 ? Loc.Format("scan_countdown", _secondsLeft) : IsBusy ? Loc["scan_busy"] : _isDiagnosis ? Loc["scan_diagnosed"] : Result.Length > 0 ? Loc.Format("scan_count", _count) : "";
 
         public Task RefreshAsync() => RunAsync(async () =>
         {
@@ -111,10 +124,33 @@ namespace CfxSetup.ViewModels
         {
             var window = Selected!;
             Result = "";
+            _isDiagnosis = false;
             // 讀取大型視窗可能需要數秒，放到背景執行，畫面才不會停住
             var root = await Task.Run(() => _scanner.Scan(window));
             _count = root.Count;
             Result = "Window: " + window + Environment.NewLine + root.ToText();
+        });
+
+        /// <summary>先倒數，讓使用者切到機台畫面並點選要檢查的欄位。</summary>
+        public Task DiagnoseAsync() => RunAsync(async () =>
+        {
+            var window = Selected!;
+            Result = "";
+            _isDiagnosis = true;
+            try
+            {
+                for (_secondsLeft = 8; _secondsLeft > 0; _secondsLeft--)
+                {
+                    Raise(nameof(StatusText));
+                    await _delay(1000);
+                }
+            }
+            finally
+            {
+                _secondsLeft = 0;
+                Raise(nameof(StatusText));
+            }
+            Result = await Task.Run(() => _scanner.Diagnose(window));
         });
 
         private async Task RunAsync(Func<Task> work)

@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
 using CfxSetup.Core;
 using CfxSetup.ViewModels;
 using FlaUI.Core;
@@ -47,7 +50,7 @@ namespace CfxSetup.Automation
         {
             using var automation = new UIA3Automation();
             int remaining = MaxElements;
-            return Read(automation.FromHandle(window.Handle), ref remaining);
+            return Read(automation.FromHandle(window.Handle), ref remaining, ControlChildren);
         }
 
         public IReadOnlyList<RelatedWindow> ScanRelated(WindowInfo window)
@@ -63,7 +66,7 @@ namespace CfxSetup.Automation
                 try
                 {
                     int remaining = MaxElements;
-                    var root = Read(automation.FromHandle(other.Handle), ref remaining);
+                    var root = Read(automation.FromHandle(other.Handle), ref remaining, ControlChildren);
                     result.Add(new RelatedWindow(root.AutomationId, root));
                 }
                 catch (Exception)
@@ -74,7 +77,88 @@ namespace CfxSetup.Automation
             return result;
         }
 
-        private static ElementInfo Read(AutomationElement element, ref int remaining)
+        /// <summary>設定值中固定不變的部分，用來找出機台程式的設定檔。</summary>
+        private static readonly string[] ConfigKeywords = { "inline-control", "eqpevent" };
+
+        public string Diagnose(WindowInfo window)
+        {
+            var text = new StringBuilder();
+            using var automation = new UIA3Automation();
+            var walker = automation.TreeWalkerFactory.GetRawViewWalker();
+
+            Section(text, "Cursor", () =>
+            {
+                GetCursorPos(out var point);
+                return Chain(automation.FromPoint(new System.Drawing.Point(point.X, point.Y)), walker);
+            });
+            Section(text, "Focus", () => Chain(automation.FocusedElement(), walker));
+            Section(text, "Config files", () =>
+            {
+                string? exe = ProcessWindows.ExePath(window.Handle);
+                if (exe == null)
+                    return "(program path unavailable)";
+                string folder = Path.GetDirectoryName(exe)!;
+                var found = ConfigFileSearch.Find(folder, ConfigKeywords, TimeSpan.FromSeconds(30));
+                return "Searched: " + folder + Environment.NewLine + (found.Count == 0 ? "(none)" : string.Join(Environment.NewLine, found));
+            });
+            Section(text, "Raw tree", () =>
+            {
+                int remaining = MaxElements;
+                return Read(automation.FromHandle(window.Handle), ref remaining, e => RawChildren(e, walker)).ToText();
+            });
+            return text.ToString();
+        }
+
+        /// <summary>各項互相獨立，其中一項失敗仍保留其他結果。</summary>
+        private static void Section(StringBuilder text, string title, Func<string> read)
+        {
+            text.AppendLine("=== " + title + " ===");
+            try
+            {
+                text.AppendLine(read());
+            }
+            catch (Exception ex)
+            {
+                text.AppendLine("(failed: " + ex.Message + ")");
+            }
+        }
+
+        /// <summary>元素本身與所有上層，由內而外。</summary>
+        private static string Chain(AutomationElement? element, ITreeWalker walker)
+        {
+            var text = new StringBuilder();
+            for (int depth = 0; element != null && depth < 40; depth++, element = walker.GetParent(element))
+            {
+                int remaining = 1;
+                var info = Read(element, ref remaining, _ => new AutomationElement[0]);
+                string patterns = string.Join(",", element.GetSupportedPatterns().Select(p => p.Name));
+                text.Append(info.ToText().TrimEnd()).Append(" Framework=").Append(element.Properties.FrameworkId.ValueOrDefault)
+                    .Append(" Patterns=").AppendLine(patterns);
+            }
+            return text.ToString();
+        }
+
+        private static AutomationElement[] ControlChildren(AutomationElement element) => element.FindAllChildren();
+
+        /// <summary>原始檢視：包含一般檢視會隱藏的元素。</summary>
+        private static AutomationElement[] RawChildren(AutomationElement element, ITreeWalker walker)
+        {
+            var children = new List<AutomationElement>();
+            for (var child = walker.GetFirstChild(element); child != null; child = walker.GetNextSibling(child))
+                children.Add(child);
+            return children.ToArray();
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct CursorPoint
+        {
+            public int X, Y;
+        }
+
+        [DllImport("user32.dll")]
+        private static extern bool GetCursorPos(out CursorPoint point);
+
+        private static ElementInfo Read(AutomationElement element, ref int remaining, Func<AutomationElement, AutomationElement[]> children)
         {
             remaining--;
             var properties = element.Properties;
@@ -91,7 +175,7 @@ namespace CfxSetup.Automation
                 ToggleState = element.Patterns.Toggle.PatternOrDefault?.ToggleState.ValueOrDefault.ToString(),
             };
 
-            foreach (var child in element.FindAllChildren())
+            foreach (var child in children(element))
             {
                 if (remaining <= 0)
                 {
@@ -100,7 +184,7 @@ namespace CfxSetup.Automation
                 }
                 try
                 {
-                    info.Children.Add(Read(child, ref remaining));
+                    info.Children.Add(Read(child, ref remaining, children));
                 }
                 catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException || ex is TimeoutException)
                 {

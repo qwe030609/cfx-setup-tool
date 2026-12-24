@@ -141,6 +141,7 @@ public class RunViewModelTests : IDisposable
         public IReadOnlyList<WindowInfo> GetWindows() => Array.Empty<WindowInfo>();
         public ElementInfo Scan(WindowInfo window) => throw new NotSupportedException();
         public IReadOnlyList<RelatedWindow> ScanRelated(WindowInfo window) => throw new NotSupportedException();
+        public string Diagnose(WindowInfo window) => "diagnosis " + window.Title;
     }
 
     [Fact]

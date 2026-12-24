@@ -23,6 +23,7 @@ public class AccessTests : IDisposable
         public IReadOnlyList<WindowInfo> GetWindows() => Array.Empty<WindowInfo>();
         public ElementInfo Scan(WindowInfo window) => throw new NotSupportedException();
         public IReadOnlyList<RelatedWindow> ScanRelated(WindowInfo window) => throw new NotSupportedException();
+        public string Diagnose(WindowInfo window) => "diagnosis " + window.Title;
     }
 
     /// <summary>等同重新開啟工具。</summary>

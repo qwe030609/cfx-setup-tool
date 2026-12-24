@@ -52,6 +52,35 @@ namespace CfxSetup.Automation
             return windows;
         }
 
+        /// <summary>視窗所屬程式的完整路徑；沒有權限時為 null。</summary>
+        public static string? ExePath(IntPtr window)
+        {
+            const uint QueryLimitedInformation = 0x1000;
+            GetWindowThreadProcessId(window, out int id);
+            IntPtr process = OpenProcess(QueryLimitedInformation, false, id);
+            if (process == IntPtr.Zero)
+                return null;
+            try
+            {
+                var path = new StringBuilder(1024);
+                int length = path.Capacity;
+                return QueryFullProcessImageName(process, 0, path, ref length) ? path.ToString() : null;
+            }
+            finally
+            {
+                CloseHandle(process);
+            }
+        }
+
+        [DllImport("kernel32.dll")]
+        private static extern IntPtr OpenProcess(uint access, bool inherit, int processId);
+
+        [DllImport("kernel32.dll")]
+        private static extern bool CloseHandle(IntPtr handle);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+        private static extern bool QueryFullProcessImageName(IntPtr process, int flags, StringBuilder path, ref int length);
+
         /// <summary>將點擊訊息直接送給指定的控制項，不移動滑鼠，也不會落在其他元素上。</summary>
         public static void PostClick(IntPtr handle)
         {

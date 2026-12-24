@@ -28,6 +28,7 @@ public class BuilderTests : IDisposable
         public IReadOnlyList<WindowInfo> GetWindows() => new[] { new WindowInfo((IntPtr)1, "Setup", "SampleForm", "SampleApp") };
         public ElementInfo Scan(WindowInfo window) => tree();
         public IReadOnlyList<RelatedWindow> ScanRelated(WindowInfo window) => related();
+        public string Diagnose(WindowInfo window) => "diagnosis " + window.Title;
     }
 
     private static ElementInfo E(string type, string id = "", string name = "", string? value = null, int x = 0, int y = 0, string? toggle = null) =>

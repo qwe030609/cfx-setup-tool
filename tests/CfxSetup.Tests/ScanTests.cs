@@ -11,6 +11,7 @@ public class ScanTests
         public IReadOnlyList<WindowInfo> GetWindows() => new[] { new WindowInfo((IntPtr)1, "Form_Sample", "Form_Sample", "Sample") };
         public ElementInfo Scan(WindowInfo window) => Failure != null ? throw Failure : Tree();
         public IReadOnlyList<RelatedWindow> ScanRelated(WindowInfo window) => Array.Empty<RelatedWindow>();
+        public string Diagnose(WindowInfo window) => "diagnosis " + window.Title;
     }
 
     private static ElementInfo Tree() => new()
@@ -27,7 +28,8 @@ public class ScanTests
     private readonly FakeDialogs _dialogs = new();
     private readonly ScanViewModel _scan;
 
-    public ScanTests() => _scan = new ScanViewModel(_scanner, _dialogs, TestData.Loc());
+    public ScanTests() => _scan = new ScanViewModel(_scanner, _dialogs, TestData.Loc(), _ => { _waits++; return Task.CompletedTask; });
+    private int _waits;
 
     [Fact]
     public void 文字格式_一行一個元素並跳脫特殊字元()
@@ -63,6 +65,34 @@ public class ScanTests
         _dialogs.SavePath = folder.File("scan.txt");
         _scan.SaveCommand.Execute();
         Assert.Equal(_scan.Result, File.ReadAllText(_dialogs.SavePath));
+    }
+
+    [Fact]
+    public async Task 診斷_先倒數再讀取()
+    {
+        await _scan.RefreshAsync();
+        _scan.Selected = _scan.Windows[0];
+        await _scan.DiagnoseAsync();
+        Assert.Equal(8, _waits);
+        Assert.Equal("diagnosis Form_Sample", _scan.Result);
+        Assert.Contains("診斷完成", _scan.StatusText);
+        Assert.True(_scan.SaveCommand.CanExecute());
+    }
+
+    [Fact]
+    public void 尋找設定檔_只回報含關鍵字的行()
+    {
+        using var folder = new TempFolder();
+        Directory.CreateDirectory(folder.File("a/b"));
+        folder.Write("a/b/sys.xml", "<x>\n<password>secret</password>\n<addr>key-word</addr>\n</x>");
+        folder.Write("one.json", new string('x', 900) + "KEY-WORD" + new string('y', 900));
+        folder.Write("skip.exe", "key-word");
+        folder.Write("none.ini", "nothing");
+        var found = ConfigFileSearch.Find(folder.Path, new[] { "key-word" }, TimeSpan.FromSeconds(10));
+        Assert.Equal(4, found.Count);
+        Assert.Contains("  3: <addr>key-word</addr>", found);
+        Assert.DoesNotContain(found, l => l.Contains("secret"));
+        Assert.Contains(found, l => l.Contains("KEY-WORD") && l.Length < 230);
     }
 
     [Fact]
