@@ -27,16 +27,17 @@ namespace CfxSetup.Core
         public const string ManySave = "plan_many_save";
         public const string ManyConnect = "plan_many_connect";
         public const string NoStatus = "plan_no_status";
+        public const string ButtonStatus = "plan_button_status";
         public const string Restart = "plan_restart";
 
         private static readonly string[] SaveNames =
         {
-            "update", "save", "apply", "saveconfig", "savesettings", "savesetting", "更新", "儲存", "保存", "套用", "应用",
+            "update", "save", "apply", "saveconfig", "savesettings", "savesetting", "更新", "儲存", "保存", "套用", "应用", "保存配置", "保存设置", "儲存設定", "储存设置",
         };
         private static readonly string[] DisconnectNames = { "disconnect", "斷線", "断线", "斷開", "断开", "中斷連線", "断开连接" };
-        private static readonly string[] ConnectNames = { "connect", "reconnect", "連線", "连线", "連接", "连接" };
+        private static readonly string[] ConnectNames = { "connect", "reconnect", "連線", "连线", "連接", "连接", "打开连接", "開啟連線", "打開連接", "建立连接", "建立連線" };
         private static readonly string[] StatusNames = { "isconnected", "connected", "已連線", "已连线", "已連接", "已连接" };
-        private static readonly string[] EnableNames = { "enable", "啟用", "启用", "autostart" };
+        private static readonly string[] EnableNames = { "enable", "enabled", "啟用", "启用" };
 
         public static StepPlan Plan(IReadOnlyList<Candidate> candidates)
         {
@@ -56,19 +57,27 @@ namespace CfxSetup.Core
             var status = usable.Where(c => c.Kind == CandidateKind.CheckBox && StatusNames.Contains(Normalize(c.Label))).ToList();
             var connected = status.Count == 1 ? status[0] : null;
 
+            // 沒有狀態勾選框時，如果兩個按鈕剛好只有一個能按，就能由按鈕看出目前是否連線
+            bool byButtons = connected == null && connect != null && disconnect != null && connect.IsEnabled != disconnect.IsEnabled;
+
             // 欄位目前不能編輯，通常是因為連線中，要先斷線才能填寫
             bool disconnectFirst = disconnect != null && fields.Any(f => !f.IsEnabled);
             if (disconnectFirst)
-                AddDisconnect(plan.Before, disconnect!, connected);
+                AddDisconnect(plan.Before, disconnect!, connected, byButtons ? connect : null);
             if (save != null)
                 plan.After.Add(Click(save));
             if (connect != null)
             {
                 if (disconnect != null && !disconnectFirst)
-                    AddDisconnect(plan.After, disconnect, connected);
+                    AddDisconnect(plan.After, disconnect, connected, byButtons ? connect : null);
                 plan.After.Add(Click(connect));
                 if (connected != null)
                     plan.After.Add(Wait(RecipeActionType.WaitChecked, connected, 30000));
+                else if (byButtons)
+                {
+                    plan.After.Add(Wait(RecipeActionType.WaitEnabled, disconnect!, 30000));
+                    plan.Notes.Add(ButtonStatus);
+                }
                 else
                     plan.Notes.Add(NoStatus);
             }
@@ -87,14 +96,16 @@ namespace CfxSetup.Core
         private static void PlanEnable(StepPlan plan, List<Candidate> usable)
         {
             var enable = usable.Where(c => c.Kind == CandidateKind.CheckBox && c.IsEnabled
-                && EnableNames.Any(n => Normalize(c.Label).StartsWith(n, StringComparison.Ordinal))).ToList();
-            // 同一頁可能有其他功能的啟用選項，有寫明 CFX 的才是這次要的
-            var cfx = enable.Where(c => Normalize(c.Label).Contains("cfx")).ToList();
-            if (cfx.Count > 0)
-                enable = cfx;
+                && IsCfxEnable(Normalize(c.Label))).ToList();
             if (enable.Count == 1)
                 plan.TurnOn.Add(enable[0]);
         }
+
+        /// <summary>只接受單獨的「啟用」、寫明 CFX 的啟用，或自動啟動；「啟用 Modbus」等其他功能不可變更。</summary>
+        private static bool IsCfxEnable(string label) =>
+            EnableNames.Contains(label)
+            || label.StartsWith("autostart", StringComparison.Ordinal)
+            || (label.Contains("cfx") && EnableNames.Any(n => label.StartsWith(n, StringComparison.Ordinal)));
 
         private static List<Candidate> Buttons(IEnumerable<Candidate> usable, string[] names) =>
             usable.Where(c => c.Kind == CandidateKind.Button && names.Contains(Normalize(c.Label))).ToList();
@@ -106,7 +117,7 @@ namespace CfxSetup.Core
             return found.Count == 1 ? found[0] : null;
         }
 
-        private static void AddDisconnect(List<RecipeAction> steps, Candidate disconnect, Candidate? connected)
+        private static void AddDisconnect(List<RecipeAction> steps, Candidate disconnect, Candidate? connected, Candidate? connectButton)
         {
             var click = Click(disconnect);
             // 原本就沒有連線時，不需要按斷線
@@ -115,6 +126,8 @@ namespace CfxSetup.Core
             steps.Add(click);
             if (connected != null)
                 steps.Add(Wait(RecipeActionType.WaitUnchecked, connected, 15000));
+            else if (connectButton != null)
+                steps.Add(Wait(RecipeActionType.WaitEnabled, connectButton, 15000));
         }
 
         private static RecipeAction Click(Candidate c) =>

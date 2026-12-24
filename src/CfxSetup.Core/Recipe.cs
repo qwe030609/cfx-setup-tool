@@ -48,7 +48,7 @@ namespace CfxSetup.Core
         [JsonProperty(Required = Required.Always)] public List<string> Path { get; set; } = new List<string>();
     }
 
-    public enum RecipeActionType { Click, WaitChecked, WaitUnchecked }
+    public enum RecipeActionType { Click, WaitChecked, WaitUnchecked, WaitEnabled }
 
     public sealed class RecipeAction
     {

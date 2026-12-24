@@ -45,7 +45,7 @@ dotnet test
 - `window.open`：設定視窗沒開時，要從哪個選單開啟
 - `automationId`：除了 AutomationId，也可寫 `label:標題`（同列右側的欄位）或 `name:名稱`（按鈕）
 - `before`：填寫欄位前的步驟，格式與 `actions` 相同
-- `actions`：欄位全部核對正確後，依序執行的 `click`、`waitChecked`、`waitUnchecked`
+- `actions`：欄位全部核對正確後，依序執行的 `click`、`waitChecked`、`waitUnchecked`、`waitEnabled`
 
 每次執行前會將原值備份到 `logs/`。
 

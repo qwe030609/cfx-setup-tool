@@ -167,6 +167,11 @@ namespace CfxSetup.Core
                     pressed = true;
                     _ui.Click(action.AutomationId);
                 }
+                else if (action.Type == RecipeActionType.WaitEnabled)
+                {
+                    _report(new RunEvent("run_wait_enabled", action.Label));
+                    WaitFor(() => _ui.IsEnabled(action.AutomationId), action, known, cancel, IssueCodes.WaitTimeout);
+                }
                 else
                 {
                     bool expected = action.Type == RecipeActionType.WaitChecked;

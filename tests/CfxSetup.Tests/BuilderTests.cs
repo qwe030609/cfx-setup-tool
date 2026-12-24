@@ -173,6 +173,45 @@ public class BuilderTests : IDisposable
         Assert.Equal("a", Assert.Single(plan.TurnOn).Locator);
     }
 
+    /// <summary>連線中：欄位停用、只有斷開可按，另有不相關的 Modbus 區塊。</summary>
+    private static ElementInfo ChineseClient() => Window(
+        E("Text", name: "启用Modbus", x: 0, y: 0), E("CheckBox", "chkModbus", toggle: "Off", x: 110, y: 0),
+        E("Button", "m1", "启动Modbus服务", y: 40), E("Button", "m2", "停止Modbus服务", x: 110, y: 40),
+        E("Text", name: "本地端点URL", x: 0, y: 80), Disabled(E("Edit", "txtHost", value: "amqp://HOST000001:30100", x: 110, y: 80)),
+        E("Text", name: "发布队列", x: 0, y: 120), Disabled(E("Edit", "txtQueue", value: "event", x: 110, y: 120)),
+        E("Button", "btnDisconnect", "断开连接", y: 160), Disabled(E("Button", "btnConnect", "打开连接", x: 110, y: 160)));
+
+    [Fact]
+    public void 流程_中文介面_以按鈕狀態判斷連線_不動Modbus()
+    {
+        var labels = new FieldLabels(new[] { new KeyValuePair<string, string>("发布队列", "eqpevent") });
+        var found = CandidateFinder.Find(ChineseClient(), RunnerTests.Device(), labels);
+        Assert.Equal(new[] { "{networkUri}", "eqpevent" }, found.Where(c => c.Kind == CandidateKind.Text).Select(c => c.Suggestion));
+        var plan = StepPlanner.Plan(found);
+        Assert.Equal("Click:btnDisconnect? WaitEnabled:btnConnect", Steps(plan.Before));
+        Assert.Equal("Click:btnConnect WaitEnabled:btnDisconnect", Steps(plan.After));
+        Assert.Empty(plan.TurnOn);
+        Assert.Equal(new[] { StepPlanner.ButtonStatus }, plan.Notes);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void 以按鈕狀態判斷連線的recipe可以執行(bool connected)
+    {
+        var plan = StepPlanner.Plan(CandidateFinder.Find(ChineseClient(), RunnerTests.Device()));
+        var recipe = RunnerTests.SampleRecipe();
+        recipe.Before = plan.Before;
+        recipe.Actions = plan.After;
+        _machine.Connected = connected;
+        var device = RunnerTests.Device();
+        var result = new SetupRunner(_machine, recipe, _ => { }, _ => { })
+            .Run(SetupRunner.Compare(_machine, recipe, device, device.Setup!), false, default);
+        Assert.Null(result.Error);
+        Assert.True(_machine.Connected);
+        Assert.Equal(connected, _machine.Log.Contains("click btnDisconnect"));
+    }
+
     [Fact]
     public void 流程_只有儲存時需要重開_只勾選CFX的啟用()
     {
