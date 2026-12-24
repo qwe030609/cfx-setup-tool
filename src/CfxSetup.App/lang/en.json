@@ -223,5 +223,6 @@
   "E-318": "Error while accessing the machine window: {0}",
   "E-319": "Cannot unlock {0}: the password window did not appear, or the password is wrong",
   "E-320": "Cannot open {0} automatically. Open it manually, then compare again.",
+  "E-321": "Cannot bring the machine window to the front. Click the machine window once, then compare again and run",
   "W-201": "Line in JSON is {0}, but {1} is selected"
 }

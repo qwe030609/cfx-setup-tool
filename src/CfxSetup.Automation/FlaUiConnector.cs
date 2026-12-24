@@ -130,6 +130,9 @@ namespace CfxSetup.Automation
         private readonly AutomationElement _window;
         private readonly int _processId;
 
+        /// <summary>剛填寫、可能還沒交給程式的欄位。</summary>
+        private string? _pendingId;
+
         public FlaUiSession(UIA3Automation automation, AutomationElement window)
         {
             _automation = automation;
@@ -205,7 +208,13 @@ namespace CfxSetup.Automation
             var pattern = e.Patterns.Value.Pattern;
             if (pattern.IsReadOnly.ValueOrDefault)
                 throw new CfxFileException(IssueCodes.ElementDisabled, automationId);
-            FocusIfWpf(e);
+            if (IsWpf(e))
+            {
+                // 取得焦點失敗時還沒有寫入任何內容，直接停止最安全
+                if (!TryFocus(e))
+                    throw new CfxFileException(IssueCodes.FocusFailed);
+                _pendingId = e.Properties.AutomationId.ValueOrDefault ?? "";
+            }
             pattern.SetValue(value);
             return true;
         });
@@ -225,7 +234,8 @@ namespace CfxSetup.Automation
 
         public void Click(string automationId) => Use(automationId, e =>
         {
-            FocusIfWpf(e);
+            if (IsWpf(e))
+                CommitPending(e);
             Send(() => e.Patterns.Invoke.Pattern.Invoke());
             return true;
         });
@@ -234,10 +244,42 @@ namespace CfxSetup.Automation
         /// WPF 的輸入框通常在失去焦點時才把內容交給程式，所以要讓焦點實際移動。
         /// WinForms 不需要，而且移動焦點可能會觸發密碼鍵盤之類的行為。
         /// </summary>
-        private static void FocusIfWpf(AutomationElement element)
+        private static bool IsWpf(AutomationElement element) => element.Properties.FrameworkId.ValueOrDefault == "WPF";
+
+        /// <summary>
+        /// 視窗不在最前面時，WPF 會拒絕取得焦點，所以先把它帶到前面再試幾次。
+        /// 視窗剛切換到前景時需要一點時間，第一次失敗是正常的。
+        /// </summary>
+        private bool TryFocus(AutomationElement element)
         {
-            if (element.Properties.FrameworkId.ValueOrDefault == "WPF")
-                element.Focus();
+            for (int attempt = 0; attempt < 5; attempt++)
+            {
+                try
+                {
+                    element.Focus();
+                    return true;
+                }
+                catch (Exception)
+                {
+                    ProcessWindows.BringToFront(_window.Properties.NativeWindowHandle.ValueOrDefault);
+                    Thread.Sleep(200);
+                }
+            }
+            return false;
+        }
+
+        /// <summary>確保上一個填寫的欄位已失去焦點。按鈕不能取得焦點時，改移到其他輸入框。</summary>
+        private void CommitPending(AutomationElement button)
+        {
+            bool moved = TryFocus(button);
+            if (!moved && _pendingId != null)
+            {
+                moved = OfTypes("Edit").Any(e => e.Properties.IsEnabled.ValueOrDefault
+                    && e.Properties.AutomationId.ValueOrDefault != _pendingId && TryFocus(e));
+                if (!moved)
+                    throw new CfxFileException(IssueCodes.FocusFailed);
+            }
+            _pendingId = null;
         }
 
         private static void Send(Action action)

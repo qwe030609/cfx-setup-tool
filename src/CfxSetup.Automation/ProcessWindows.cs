@@ -81,6 +81,26 @@ namespace CfxSetup.Automation
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
         private static extern bool QueryFullProcessImageName(IntPtr process, int flags, StringBuilder path, ref int length);
 
+        /// <summary>將視窗帶到最前面；最小化時先還原。</summary>
+        public static void BringToFront(IntPtr window)
+        {
+            const int Restore = 9;
+            if (window == IntPtr.Zero)
+                return;
+            if (IsIconic(window))
+                ShowWindow(window, Restore);
+            SetForegroundWindow(window);
+        }
+
+        [DllImport("user32.dll")]
+        private static extern bool IsIconic(IntPtr window);
+
+        [DllImport("user32.dll")]
+        private static extern bool ShowWindow(IntPtr window, int command);
+
+        [DllImport("user32.dll")]
+        private static extern bool SetForegroundWindow(IntPtr window);
+
         /// <summary>將點擊訊息直接送給指定的控制項，不移動滑鼠，也不會落在其他元素上。</summary>
         public static void PostClick(IntPtr handle)
         {

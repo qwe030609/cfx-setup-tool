@@ -68,6 +68,7 @@ namespace CfxSetup.Core
         public const string UiError = "E-318";
         public const string UnlockFailed = "E-319";
         public const string OpenFailed = "E-320";
+        public const string FocusFailed = "E-321";
         public const string LineDiffers = "W-201";
     }
 }
