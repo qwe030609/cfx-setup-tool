@@ -445,6 +445,7 @@ public class ViewModelTests : IDisposable
         var used = Directory.GetFiles(root, "*.*", SearchOption.AllDirectories)
             .Where(f => (f.EndsWith(".xaml") || f.EndsWith(".cs")) && !f.Contains("/obj/") && !f.Contains("\\obj\\"))
             .SelectMany(f => Regex.Matches(File.ReadAllText(f), @"Loc\[""?(\w+)""?\]|Loc\.Format\(""(\w+)""").Select(m => m.Groups[1].Value + m.Groups[2].Value))
+            .Concat(typeof(StepPlanner).GetFields(BindingFlags.Public | BindingFlags.Static).Select(f => (string)f.GetRawConstantValue()!))
             .Where(k => k != "key" && !k.EndsWith("_")).Distinct().ToList();
         Assert.True(used.Count > 20);
         Assert.All(used, k => Assert.Contains(k, en.Keys));

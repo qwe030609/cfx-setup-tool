@@ -1,0 +1,133 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace CfxSetup.Core
+{
+    /// <summary>自動產生的流程。Notes 是需要使用者留意的事項代碼，文字由語言檔決定。</summary>
+    public sealed class StepPlan
+    {
+        public List<RecipeAction> Before { get; } = new List<RecipeAction>();
+        public List<RecipeAction> After { get; } = new List<RecipeAction>();
+
+        /// <summary>要設為勾選的核取方塊，例如 Enable。</summary>
+        public List<Candidate> TurnOn { get; } = new List<Candidate>();
+        public bool RequiresRestart { get; set; }
+        public List<string> Notes { get; } = new List<string>();
+    }
+
+    /// <summary>
+    /// 依按鈕與核取方塊的名稱推出設定流程：填寫 → 儲存 → 斷線 → 重新連線 → 確認已連線。
+    /// 只使用名稱明確的按鈕；無法判斷時不猜，改以 Notes 說明。
+    /// </summary>
+    public static class StepPlanner
+    {
+        public const string NoFields = "plan_no_fields";
+        public const string NoAction = "plan_no_action";
+        public const string ManySave = "plan_many_save";
+        public const string ManyConnect = "plan_many_connect";
+        public const string NoStatus = "plan_no_status";
+        public const string Restart = "plan_restart";
+
+        private static readonly string[] SaveNames =
+        {
+            "update", "save", "apply", "saveconfig", "savesettings", "savesetting", "更新", "儲存", "保存", "套用", "应用",
+        };
+        private static readonly string[] DisconnectNames = { "disconnect", "斷線", "断线", "斷開", "断开", "中斷連線", "断开连接" };
+        private static readonly string[] ConnectNames = { "connect", "reconnect", "連線", "连线", "連接", "连接" };
+        private static readonly string[] StatusNames = { "isconnected", "connected", "已連線", "已连线", "已連接", "已连接" };
+        private static readonly string[] EnableNames = { "enable", "啟用", "启用", "autostart" };
+
+        public static StepPlan Plan(IReadOnlyList<Candidate> candidates)
+        {
+            var plan = new StepPlan();
+            var usable = candidates.Where(c => c.Locator != null).ToList();
+            var fields = usable.Where(c => c.Kind == CandidateKind.Text && c.Suggestion.Length > 0).ToList();
+            if (fields.Count == 0)
+                plan.Notes.Add(NoFields);
+
+            PlanEnable(plan, usable);
+
+            var save = Single(plan, Buttons(usable, SaveNames), ManySave);
+            var connect = Single(plan, Buttons(usable, ConnectNames), ManyConnect);
+            // 有多個斷線按鈕時，取離連線按鈕最近的那一個，它們是同一組
+            var disconnect = connect == null ? null
+                : Buttons(usable, DisconnectNames).OrderBy(b => Distance(b.Bounds, connect.Bounds)).FirstOrDefault();
+            var status = usable.Where(c => c.Kind == CandidateKind.CheckBox && StatusNames.Contains(Normalize(c.Label))).ToList();
+            var connected = status.Count == 1 ? status[0] : null;
+
+            // 欄位目前不能編輯，通常是因為連線中，要先斷線才能填寫
+            bool disconnectFirst = disconnect != null && fields.Any(f => !f.IsEnabled);
+            if (disconnectFirst)
+                AddDisconnect(plan.Before, disconnect!, connected);
+            if (save != null)
+                plan.After.Add(Click(save));
+            if (connect != null)
+            {
+                if (disconnect != null && !disconnectFirst)
+                    AddDisconnect(plan.After, disconnect, connected);
+                plan.After.Add(Click(connect));
+                if (connected != null)
+                    plan.After.Add(Wait(RecipeActionType.WaitChecked, connected, 30000));
+                else
+                    plan.Notes.Add(NoStatus);
+            }
+            else if (save != null)
+            {
+                plan.RequiresRestart = true;
+                plan.Notes.Add(Restart);
+            }
+            else
+            {
+                plan.Notes.Add(NoAction);
+            }
+            return plan;
+        }
+
+        private static void PlanEnable(StepPlan plan, List<Candidate> usable)
+        {
+            var enable = usable.Where(c => c.Kind == CandidateKind.CheckBox && c.IsEnabled
+                && EnableNames.Any(n => Normalize(c.Label).StartsWith(n, StringComparison.Ordinal))).ToList();
+            // 同一頁可能有其他功能的啟用選項，有寫明 CFX 的才是這次要的
+            var cfx = enable.Where(c => Normalize(c.Label).Contains("cfx")).ToList();
+            if (cfx.Count > 0)
+                enable = cfx;
+            if (enable.Count == 1)
+                plan.TurnOn.Add(enable[0]);
+        }
+
+        private static List<Candidate> Buttons(IEnumerable<Candidate> usable, string[] names) =>
+            usable.Where(c => c.Kind == CandidateKind.Button && names.Contains(Normalize(c.Label))).ToList();
+
+        private static Candidate? Single(StepPlan plan, List<Candidate> found, string manyNote)
+        {
+            if (found.Count > 1)
+                plan.Notes.Add(manyNote);
+            return found.Count == 1 ? found[0] : null;
+        }
+
+        private static void AddDisconnect(List<RecipeAction> steps, Candidate disconnect, Candidate? connected)
+        {
+            var click = Click(disconnect);
+            // 原本就沒有連線時，不需要按斷線
+            click.OnlyIfChecked = connected?.Locator;
+            click.OnlyIfEnabled = connected == null;
+            steps.Add(click);
+            if (connected != null)
+                steps.Add(Wait(RecipeActionType.WaitUnchecked, connected, 15000));
+        }
+
+        private static RecipeAction Click(Candidate c) =>
+            new RecipeAction { Type = RecipeActionType.Click, Label = c.Label, AutomationId = c.Locator! };
+
+        private static RecipeAction Wait(RecipeActionType type, Candidate c, int timeoutMs) =>
+            new RecipeAction { Type = type, Label = c.Label, AutomationId = c.Locator!, TimeoutMs = timeoutMs };
+
+        private static int Distance(Box a, Box b) =>
+            Math.Abs(a.Left + a.Width / 2 - b.Left - b.Width / 2) + Math.Abs(a.CenterY - b.CenterY);
+
+        /// <summary>只留文字與數字並轉小寫，讓 "Dis Connect"、"MC_IP:" 這類寫法都能比對。</summary>
+        internal static string Normalize(string text) =>
+            new string(text.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
+    }
+}

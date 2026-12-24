@@ -169,8 +169,13 @@ namespace CfxSetup.ViewModels
         private async Task BrowseAsync()
         {
             string? path = _dialogs.OpenJsonFile();
-            if (path == null)
-                return;
+            if (path != null)
+                await OpenPathAsync(path);
+        }
+
+        /// <summary>開啟任意位置的設定檔；它也在清單中時一併選取。</summary>
+        public async Task OpenPathAsync(string path)
+        {
             _selectedFile = ConfigFiles.FirstOrDefault(f => string.Equals(f.Path, path, StringComparison.OrdinalIgnoreCase));
             Raise(nameof(SelectedFile));
             await OpenAsync(path);

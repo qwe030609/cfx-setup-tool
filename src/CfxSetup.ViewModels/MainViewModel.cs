@@ -49,6 +49,11 @@ namespace CfxSetup.ViewModels
             _dialogs = dialogs;
             _access = access;
             generate.Generated += (_, e) => OnGenerated(e);
+            builder.RunRequested += (_, path) =>
+            {
+                IsRunPage = true;
+                _ = Run.OpenPathAsync(path);
+            };
             LoginCommand = new RelayCommand(Login, () => !IsT1B);
             LogoutCommand = new RelayCommand(access.Logout, () => IsT1B && access.HasPassword);
             PasswordCommand = new RelayCommand(ChangePassword, () => IsT1B);
@@ -191,7 +196,12 @@ namespace CfxSetup.ViewModels
                 if (!value || !IsT1B || Page == Builder)
                     return;
                 Page = Builder;
-                if (Builder.Windows.Count == 0)
+                if (!Builder.HasSample)
+                {
+                    Run.LoadFolder(Generate.OutputFolder);
+                    Builder.LoadSample(Run.ConfigFiles.FirstOrDefault(f => f.IsThisComputer)?.Path);
+                }
+                if (Builder.Rows.Count == 0)
                     Builder.RefreshCommand.Execute();
             }
         }

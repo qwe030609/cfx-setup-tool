@@ -17,3 +17,4 @@ configs/
 sie_releases/
 sie_config_R*.json
 t1b_password.json
+field_labels.json

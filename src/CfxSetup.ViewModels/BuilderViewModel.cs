@@ -93,12 +93,15 @@ namespace CfxSetup.ViewModels
         private readonly IUiConnector _connector;
         private readonly RecipeStore _recipes;
         private readonly IDialogs _dialogs;
+        private readonly FieldLabels? _labels;
 
         private WindowInfo? _window;
         private WindowInfo? _scannedWindow;
         private DeviceFile? _sample;
         private BuilderRow? _selectedRow;
         private BuilderStep? _selectedStep;
+        private StepPlan? _plan;
+        private bool _isAdvanced;
         private bool _requiresRestart;
         private bool _isBusy;
 
@@ -119,8 +122,9 @@ namespace CfxSetup.ViewModels
         public RelayCommand DeleteCommand { get; }
         public RelayCommand SaveCommand { get; }
 
-        public BuilderViewModel(IWindowScanner scanner, IUiConnector connector, RecipeStore recipes, IDialogs dialogs, Localizer loc)
+        public BuilderViewModel(IWindowScanner scanner, IUiConnector connector, RecipeStore recipes, IDialogs dialogs, Localizer loc, FieldLabels? labels = null)
         {
+            _labels = labels;
             _scanner = scanner;
             _connector = connector;
             _recipes = recipes;
@@ -144,6 +148,7 @@ namespace CfxSetup.ViewModels
                 foreach (var step in Steps)
                     step.RefreshText();
                 Raise(nameof(SampleText));
+                RaisePlan();
             };
         }
 
@@ -177,6 +182,37 @@ namespace CfxSetup.ViewModels
             }
         }
 
+        /// <summary>儲存後使用者選擇前往執行；參數為設定檔路徑。</summary>
+        public event EventHandler<string>? RunRequested;
+
+        public bool HasSample => _sample != null;
+
+        /// <summary>進階模式才顯示未使用的項目與手動編輯步驟的按鈕。</summary>
+        public bool IsAdvanced
+        {
+            get => _isAdvanced;
+            set
+            {
+                if (!Set(ref _isAdvanced, value))
+                    return;
+                SelectedRow = null;
+                Raise(nameof(VisibleRows));
+            }
+        }
+
+        public IReadOnlyList<BuilderRow> VisibleRows => IsAdvanced ? Rows : Rows.Where(r => r.Value.Length > 0).ToList();
+
+        public string PlanText => _plan == null ? "" : Loc.Format("build_plan", Rows.Count(r => r.Value.Length > 0), Steps.Count);
+
+        /// <summary>自動產生時無法確定的部分。</summary>
+        public string PlanNotes => _plan == null ? "" : string.Join(Environment.NewLine, _plan.Notes.Select(key => "• " + Loc[key]));
+
+        private void RaisePlan()
+        {
+            Raise(nameof(PlanText));
+            Raise(nameof(PlanNotes));
+        }
+
         public bool RequiresRestart
         {
             get => _requiresRestart;
@@ -201,6 +237,7 @@ namespace CfxSetup.ViewModels
             Windows = await Task.Run(() => _scanner.GetWindows());
             Raise(nameof(Windows));
             Window = null;
+            SelectKnownWindow();
         });
 
         /// <summary>這台機台的設定檔，用來決定機台類型，並推測每個欄位對應的變數。</summary>
@@ -215,6 +252,7 @@ namespace CfxSetup.ViewModels
                     throw new CfxFileException(IssueCodes.NoSetup, device.FileName);
                 _sample = device;
                 Raise(nameof(SampleText));
+                SelectKnownWindow();
                 RefreshCommands();
             }
             catch (CfxFileException ex)
@@ -227,17 +265,47 @@ namespace CfxSetup.ViewModels
             }
         }
 
+        /// <summary>這種機台已有 recipe 時，直接選好它使用的視窗。</summary>
+        private void SelectKnownWindow()
+        {
+            if (_sample == null || Window != null)
+                return;
+            try
+            {
+                string type = _sample.Setup!.MachineType;
+                if (!_recipes.Exists(type))
+                    return;
+                var known = _recipes.Find(type).Window;
+                Window = Windows.FirstOrDefault(w => known.AutomationId.Length > 0 && w.AutomationId == known.AutomationId
+                    && string.Equals(w.ProcessName, known.Process, StringComparison.OrdinalIgnoreCase));
+            }
+            catch (Exception ex) when (ex is CfxFileException || ex is IOException || ex is UnauthorizedAccessException)
+            {
+                // 舊 recipe 讀不懂時由使用者自行選擇視窗
+            }
+        }
+
         public Task ScanAsync() => RunAsync(async () =>
         {
             var window = Window!;
             var sample = _sample!;
-            var found = await Task.Run(() => CandidateFinder.Find(_scanner.Scan(window), sample));
+            var found = await Task.Run(() => CandidateFinder.Find(_scanner.Scan(window), sample, _labels));
             _scannedWindow = window;
             Rows = found.Select(c => new BuilderRow(c, Loc)).ToList();
             Steps.Clear();
+            _plan = StepPlanner.Plan(found);
+            foreach (var row in Rows.Where(r => _plan.TurnOn.Contains(r.Candidate)))
+                row.Value = RecipeField.On;
+            foreach (var action in _plan.Before)
+                Steps.Add(new BuilderStep(action, isBefore: true, Loc));
+            foreach (var action in _plan.After)
+                Steps.Add(new BuilderStep(action, isBefore: false, Loc));
+            RequiresRestart = _plan.RequiresRestart;
             SelectedRow = null;
             SelectedStep = null;
             Raise(nameof(Rows));
+            Raise(nameof(VisibleRows));
+            RaisePlan();
         });
 
         private bool CanAdd(CandidateKind kind) => !IsBusy && SelectedRow is { CanUse: true } row && row.Candidate.Kind == kind;
@@ -287,6 +355,8 @@ namespace CfxSetup.ViewModels
 
         public Task SaveAsync() => RunAsync(async () =>
         {
+            if (Steps.Count == 0 && !_dialogs.Confirm(Loc["build_confirm_no_steps"]))
+                return;
             var recipe = Build();
             Recipe.Parse(recipe.ToJson(), recipe.MachineType);   // 與載入時相同的檢查
 
@@ -303,7 +373,8 @@ namespace CfxSetup.ViewModels
             if (_recipes.Exists(recipe.MachineType) && !_dialogs.Confirm(Loc.Format("build_confirm_overwrite", recipe.MachineType)))
                 return;
             _recipes.Save(recipe);
-            _dialogs.ShowInfo(Loc.Format("build_saved", recipe.MachineType, recipe.Fields.Count, recipe.Before.Count + recipe.Actions.Count));
+            if (_dialogs.Confirm(Loc.Format("build_saved", recipe.MachineType, recipe.Fields.Count, recipe.Before.Count + recipe.Actions.Count)))
+                RunRequested?.Invoke(this, sample.Path);
         });
 
         private Recipe Build() => new Recipe

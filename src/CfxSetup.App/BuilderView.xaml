@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:CfxSetup.App">
   <UserControl.Resources>
+    <BooleanToVisibilityConverter x:Key="Visible" />
     <local:BindingProxy x:Key="Vm" Data="{Binding}" />
   </UserControl.Resources>
   <DockPanel>
@@ -15,20 +16,23 @@
     </DockPanel>
     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
       <TextBlock Text="{Binding Loc[build_window]}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0" />
-      <Button DockPanel.Dock="Right" Margin="8,0,0,0" Style="{StaticResource PrimaryButton}" Content="{Binding Loc[scan_run]}" Command="{Binding ScanCommand}" />
+      <Button DockPanel.Dock="Right" Margin="8,0,0,0" Style="{StaticResource PrimaryButton}" Content="{Binding Loc[build_generate]}" Command="{Binding ScanCommand}" />
       <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="{Binding Loc[scan_refresh]}" Command="{Binding RefreshCommand}" />
       <ComboBox ItemsSource="{Binding Windows}" SelectedItem="{Binding Window}" Padding="8,6" VerticalAlignment="Center" />
     </DockPanel>
     <TextBlock DockPanel.Dock="Top" Text="{Binding Loc[build_hint]}" TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="12.5" Margin="0,0,0,8" />
+    <TextBlock DockPanel.Dock="Top" Text="{Binding PlanText}" FontWeight="SemiBold" Foreground="#0B6119" Margin="0,0,0,4" />
+    <TextBlock DockPanel.Dock="Top" Text="{Binding PlanNotes}" TextWrapping="Wrap" Foreground="#7A5200" Margin="0,0,0,8" />
 
     <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0" LastChildFill="False">
+      <CheckBox Content="{Binding Loc[build_advanced]}" IsChecked="{Binding IsAdvanced}" VerticalAlignment="Center" Margin="0,0,20,0" />
       <CheckBox Content="{Binding Loc[build_restart]}" IsChecked="{Binding RequiresRestart}" VerticalAlignment="Center" />
       <Button DockPanel.Dock="Right" Margin="0" Style="{StaticResource PrimaryButton}" Content="{Binding Loc[build_save]}" Command="{Binding SaveCommand}" />
     </DockPanel>
 
     <DockPanel DockPanel.Dock="Bottom" Height="170" Margin="0,10,0,0">
       <TextBlock DockPanel.Dock="Top" Text="{Binding Loc[build_steps]}" FontWeight="SemiBold" Margin="0,0,0,6" />
-      <StackPanel DockPanel.Dock="Right" Margin="10,0,0,0" Width="90">
+      <StackPanel DockPanel.Dock="Right" Margin="10,0,0,0" Width="90" Visibility="{Binding IsAdvanced, Converter={StaticResource Visible}}">
         <Button Margin="0,0,0,6" Content="▲" Command="{Binding UpCommand}" />
         <Button Margin="0,0,0,6" Content="▼" Command="{Binding DownCommand}" />
         <Button Margin="0" Content="{Binding Loc[build_delete]}" Command="{Binding DeleteCommand}" />
@@ -48,7 +52,7 @@
         </DataGrid.Columns>
       </DataGrid>
     </DockPanel>
-    <WrapPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+    <WrapPanel DockPanel.Dock="Bottom" Margin="0,10,0,0" Visibility="{Binding IsAdvanced, Converter={StaticResource Visible}}">
       <TextBlock Text="{Binding Loc[build_add]}" VerticalAlignment="Center" Margin="0,0,8,0" />
       <Button Content="{Binding Loc[build_click_before]}" Command="{Binding ClickBeforeCommand}" />
       <Button Content="{Binding Loc[build_click_after]}" Command="{Binding ClickAfterCommand}" />
@@ -56,7 +60,7 @@
       <Button Content="{Binding Loc[build_wait_off]}" Command="{Binding WaitUncheckedCommand}" />
     </WrapPanel>
 
-    <DataGrid ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}">
+    <DataGrid ItemsSource="{Binding VisibleRows}" SelectedItem="{Binding SelectedRow}">
       <DataGrid.Columns>
         <DataGridTextColumn Header="{Binding Data.Loc[build_col_kind], Source={StaticResource Vm}}" Width="80" IsReadOnly="True"
                             Binding="{Binding KindText, Mode=OneWay}" ElementStyle="{StaticResource Cell}" />

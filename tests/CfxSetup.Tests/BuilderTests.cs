@@ -110,18 +110,16 @@ public class BuilderTests : IDisposable
     }
 
     [Fact]
-    public async Task 建立的recipe可以直接執行()
+    public async Task 掃描後自動產生_不需編輯就能執行()
     {
         await ScanAndSelect();
-        Row("chkEnable").Value = "On";
-        Add("btnUpdate", _builder.ClickAfterCommand);
-        Add("btnDisconnect", _builder.ClickAfterCommand);
-        Add("chkConnected", _builder.WaitUncheckedCommand);
-        Add("btnConnect", _builder.ClickAfterCommand);
-        Add("chkConnected", _builder.WaitCheckedCommand);
+        Assert.Equal(new[] { "ID", "Host", "SIE", "Enable" }, _builder.VisibleRows.Select(r => r.Label));   // 其他項目預設不顯示
+        Assert.Equal("", _builder.PlanNotes);
+        string? requested = null;
+        _builder.RunRequested += (_, path) => requested = path;
         await _builder.SaveAsync();
         Assert.Empty(_dialogs.Errors);
-        Assert.Single(_dialogs.Infos);
+        Assert.EndsWith("d.json", requested);
         Assert.Empty(_machine.Log);   // 儲存前的驗證只讀取
 
         var recipe = _store.Find("AUTO_INSERTION");
@@ -131,6 +129,72 @@ public class BuilderTests : IDisposable
             .Run(SetupRunner.Compare(_machine, recipe, device, device.Setup!), false, default);
         Assert.Null(result.Error);
         Assert.Equal(new[] { "set txtId=OT00000001", "set txtSie=192.0.2.10", "click btnUpdate", "click btnDisconnect", "click btnConnect" }, _machine.Log);
+    }
+
+    private static string Steps(IEnumerable<RecipeAction> actions) =>
+        string.Join(" ", actions.Select(a => a.Type + ":" + a.AutomationId + (a.OnlyIfChecked != null || a.OnlyIfEnabled ? "?" : "")));
+
+    private StepPlan Plan(params ElementInfo[] elements) => StepPlanner.Plan(Find(Window(elements)));
+
+    private static ElementInfo Disabled(ElementInfo e)
+    {
+        e.IsEnabled = false;
+        return e;
+    }
+
+    [Fact]
+    public void 流程_欄位不能編輯時先斷線()
+    {
+        var plan = Plan(Disabled(E("Edit", "txtHost", value: "HOST000001")), E("Button", "c", "Connect"), E("Button", "d", "Disconnect"),
+            E("CheckBox", "a", "AutoStartUp", toggle: "Off"));
+        Assert.Equal("Click:d?", Steps(plan.Before));
+        Assert.Equal("Click:c", Steps(plan.After));
+        Assert.Equal("a", Assert.Single(plan.TurnOn).Locator);
+        Assert.Equal(new[] { StepPlanner.NoStatus }, plan.Notes);
+    }
+
+    [Fact]
+    public void 流程_只有儲存時需要重開_只勾選CFX的啟用()
+    {
+        var plan = Plan(E("Edit", "txtHost", value: "HOST000001"), E("Button", "s", "Save"), E("Button", "r", "RESET"),
+            E("CheckBox", "e1", "Enable CFX reporting", toggle: "Off"), E("CheckBox", "e2", "Enable alarm", toggle: "Off"));
+        Assert.Equal("Click:s", Steps(plan.After));
+        Assert.True(plan.RequiresRestart);
+        Assert.Equal("e1", Assert.Single(plan.TurnOn).Locator);
+    }
+
+    [Fact]
+    public void 流程_有多個斷線按鈕時取最近的()
+    {
+        var plan = Plan(E("Edit", "txtHost", value: "HOST000001"), E("Button", "d2", "Disconnect", x: 900), E("Button", "c", "Connect", x: 100),
+            E("Button", "d1", "Disconnect", x: 220));
+        Assert.Equal("Click:d1? Click:c", Steps(plan.After));
+    }
+
+    [Fact]
+    public void 流程_無法判斷時不猜並說明()
+    {
+        var plan = Plan(E("Edit", "x", value: "?"), E("Button", "s1", "Save"), E("Button", "s2", "Apply"), E("Button", "go", "Start"));
+        Assert.Empty(plan.After);
+        Assert.Equal(new[] { StepPlanner.NoFields, StepPlanner.ManySave, StepPlanner.NoAction }, plan.Notes);
+    }
+
+    [Fact]
+    public void 機台尚未設定時依標題對應()
+    {
+        var labels = FieldLabels.Load(Path.Combine(AppContext.BaseDirectory, "samples", "field_labels.sample.json"));
+        var tree = Window(E("Text", name: "Id:", x: 0), E("Edit", "txtId", value: "", x: 110), E("Text", name: "Other", x: 0, y: 40), E("Edit", "txtOther", value: "", x: 110, y: 40));
+        Assert.Equal(new[] { "{equipmentId}", "" }, CandidateFinder.Find(tree, RunnerTests.Device(), labels).Select(c => c.Suggestion));
+        Assert.Null(new FieldLabels(new[] { new KeyValuePair<string, string>("A", "{typo}") }).Find("A"));
+    }
+
+    [Fact]
+    public async Task 已有recipe時自動選好視窗()
+    {
+        Directory.CreateDirectory(_folder.File("recipes"));
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "samples", "recipe.sample.json"), _folder.File("recipes/mine.json"));
+        await _builder.RefreshAsync();
+        Assert.Equal("SampleForm", _builder.Window!.AutomationId);
     }
 
     [Fact]
@@ -162,6 +226,8 @@ public class BuilderTests : IDisposable
     public async Task 危險按鈕需確認_步驟可排序()
     {
         await ScanAndSelect();
+        _builder.Steps.Clear();
+        _builder.IsAdvanced = true;
         _dialogs.Answer = false;
         Add("btnStart", _builder.ClickAfterCommand);
         Assert.Single(_dialogs.Confirms);

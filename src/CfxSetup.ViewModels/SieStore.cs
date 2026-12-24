@@ -152,10 +152,11 @@ namespace CfxSetup.ViewModels
             }
             if (backup && File.Exists(_path))
             {
-                // 時間相同時往後推，確保不會蓋掉另一個版本
+                // 一定比現有的版本新，才不會互相覆蓋或弄錯順序（同一毫秒內連續變更，或電腦時間被調回）
                 var time = DateTime.Now;
-                while (File.Exists(BackupPath(time)))
-                    time = time.AddMilliseconds(1);
+                var latest = ListBackups().Select(b => b.Key).DefaultIfEmpty().Max();
+                if (time <= latest.AddMilliseconds(1))
+                    time = latest.AddMilliseconds(1);
                 File.Copy(_path, BackupPath(time));
             }
             config.Save(_path);

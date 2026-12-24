@@ -77,8 +77,9 @@ namespace CfxSetup.Core
 
         /// <summary>建議的設定值；沒有把握時為空字串，由使用者決定。</summary>
         public string Suggestion { get; }
+        public Box Bounds { get; }
 
-        public Candidate(CandidateKind kind, string label, string? locator, string current, bool isEnabled, string suggestion)
+        public Candidate(CandidateKind kind, string label, string? locator, string current, bool isEnabled, string suggestion, Box bounds)
         {
             Kind = kind;
             Label = label;
@@ -86,6 +87,7 @@ namespace CfxSetup.Core
             Current = current;
             IsEnabled = isEnabled;
             Suggestion = suggestion;
+            Bounds = bounds;
         }
     }
 
@@ -105,7 +107,7 @@ namespace CfxSetup.Core
         public static bool LooksDangerous(string buttonName) =>
             buttonName.Trim().Length == 0 || DangerWords.Any(w => buttonName.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0);
 
-        public static IReadOnlyList<Candidate> Find(ElementInfo root, DeviceFile? sample)
+        public static IReadOnlyList<Candidate> Find(ElementInfo root, DeviceFile? sample, FieldLabels? known = null)
         {
             var all = root.SelfAndDescendants().ToList();
             var labels = all.Where(e => e.ControlType == "Text" && e.Name.Trim().Length > 0).ToList();
@@ -139,8 +141,9 @@ namespace CfxSetup.Core
                     : element.Name.Trim().Length > 0 ? element.Name.Trim() : label ?? element.AutomationId;
                 string current = kind == CandidateKind.Text ? element.Value ?? ""
                     : kind == CandidateKind.CheckBox ? (element.ToggleState == "On" ? RecipeField.On : RecipeField.Off) : "";
-                string suggestion = kind == CandidateKind.Text && locator != null ? Suggest(current, variables) : "";
-                result.Add(new Candidate(kind, text, locator, current, element.IsEnabled, suggestion));
+                string suggestion = kind == CandidateKind.Text && locator != null
+                    ? known?.Find(text) ?? Suggest(current, variables) : "";
+                result.Add(new Candidate(kind, text, locator, current, element.IsEnabled, suggestion, element.Bounds));
             }
             return result;
         }

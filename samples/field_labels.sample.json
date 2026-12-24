@@ -1,0 +1,5 @@
+{
+  "ID": "{equipmentId}",
+  "Host": "{localHost}",
+  "SIE": "{sieHost}"
+}
