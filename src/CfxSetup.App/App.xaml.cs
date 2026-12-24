@@ -20,6 +20,8 @@ namespace CfxSetup.App
         private AppSettings _settings = new AppSettings();
         private MainViewModel? _main;
 
+        public App() => CrashReport.Register();   // 最先執行，才能攔到後續載入元件的錯誤
+
         /// <summary>
         /// 程式的組裝點：在這裡建立所有物件，再從建構子傳給需要的人（依賴注入）。
         /// 其他類別都不自己 new 服務，所以測試時可以換成假的。
