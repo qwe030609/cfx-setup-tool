@@ -39,9 +39,23 @@ namespace CfxSetup.Core
         [JsonProperty(Required = Required.Always)] public string CancelButton { get; set; } = "";
     }
 
-    /// <summary>設定視窗沒開時，從主視窗的選單開啟它。</summary>
+    /// <summary>選單先開啟一個中間視窗，再按其中的按鈕才會出現設定視窗。</summary>
+    public sealed class RecipeVia
+    {
+        /// <summary>中間視窗標題的開頭；標題後面常有版本號，所以不比對全部。</summary>
+        [JsonProperty(Required = Required.Always)] public string Window { get; set; } = "";
+        [JsonProperty(Required = Required.Always)] public string Button { get; set; } = "";
+    }
+
+    /// <summary>
+    /// 設定視窗沒開時，從主視窗的選單開啟它。
+    /// 主視窗或選單沒有 ID 時，WindowId 與 MenuId 留空，改以選單第一層的名稱在該程式的視窗中尋找。
+    /// </summary>
     public sealed class RecipeOpen
     {
+        /// <summary>null 表示選單會直接開啟設定視窗。</summary>
+        public RecipeVia? Via { get; set; }
+
         [JsonProperty(Required = Required.Always)] public string WindowId { get; set; } = "";
         [JsonProperty(Required = Required.Always)] public string MenuId { get; set; } = "";
 
@@ -144,6 +158,7 @@ namespace CfxSetup.Core
                 : recipe.AllIds().Any(string.IsNullOrWhiteSpace) ? "automationId"
                 : recipe.Fields.Any(f => f.Type == RecipeFieldType.CheckBox && f.Value != RecipeField.On && f.Value != RecipeField.Off) ? "checkBox value"
                 : recipe.Window.Open is { Path: { Count: 0 } } ? "open.path"
+                : recipe.Window.Open?.Via is { } via && (via.Window.Trim().Length == 0 || via.Button.Trim().Length == 0) ? "open.via"
                 : recipe.Fields.Any(f => f.Unlock != null && !Regex.IsMatch(f.Unlock.Password, @"\A[0-9]+\z")) ? "unlock.password"
                 : recipe.Restart?.ListenPort is < 1 or > 65535 ? "restart.listenPort"
                 : recipe.Before.Concat(recipe.Actions).Any(a => a.TimeoutMs < 0) ? "timeoutMs"

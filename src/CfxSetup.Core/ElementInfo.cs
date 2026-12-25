@@ -15,6 +15,8 @@ namespace CfxSetup.Core
         public string ClassName { get; set; } = "";
         public string? Value { get; set; }
         public string? ToggleState { get; set; }
+        /// <summary>輸入框內建的標題。有些 WPF 元件把標題畫在輸入框裡，一般檢視看不到。</summary>
+        public string Title { get; set; } = "";
         public bool IsEnabled { get; set; }
         public Box Bounds { get; set; }
         public List<ElementInfo> Children { get; } = new List<ElementInfo>();
@@ -41,6 +43,7 @@ namespace CfxSetup.Core
             Add(text, "Toggle", ToggleState);
             Add(text, "Class", ClassName);
             Add(text, "At", Bounds.IsEmpty ? null : Bounds.ToString());
+            Add(text, "Title", Title);
             if (!IsEnabled)
                 text.Append(" [disabled]");
             text.Append(Environment.NewLine);

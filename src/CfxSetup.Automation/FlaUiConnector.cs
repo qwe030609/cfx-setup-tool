@@ -26,9 +26,7 @@ namespace CfxSetup.Automation
                 var found = Find(automation, window);
                 if (found == null && window.Open != null)
                 {
-                    var main = Find(automation, window.Open.WindowId, window.Process)
-                        ?? throw new CfxFileException(IssueCodes.WindowNotFound, window.Open.WindowId, window.Process);
-                    ClickMenu(main, window.Open, shown);
+                    Open(automation, window.Open, window.Process, shown);
                     found = WaitUntil(() => Find(automation, window), OpenTimeoutMs)
                         ?? throw new CfxFileException(IssueCodes.OpenFailed, shown);
                 }
@@ -45,6 +43,62 @@ namespace CfxSetup.Automation
             }
         }
 
+        private static void Open(UIA3Automation automation, RecipeOpen open, string process, string target)
+        {
+            if (open.Via == null)
+            {
+                ClickMenu(FindMenu(automation, open, process, target), open, target);
+                return;
+            }
+            var via = FindVia(automation, open.Via, process);
+            if (via == null)
+            {
+                ClickMenu(FindMenu(automation, open, process, target), open, target);
+                via = WaitUntil(() => FindVia(automation, open.Via, process), OpenTimeoutMs)
+                    ?? throw new CfxFileException(IssueCodes.OpenFailed, target + " (" + open.Via.Window + ")");
+            }
+            var buttons = via.FindAllDescendants(cf => cf.ByControlType(ControlType.Button))
+                .Where(b => (b.Properties.Name.ValueOrDefault ?? "").Trim() == open.Via.Button.Trim()).ToList();
+            if (buttons.Count != 1 || !buttons[0].Properties.IsEnabled.ValueOrDefault)
+                throw new CfxFileException(IssueCodes.OpenFailed, target + " (" + open.Via.Button + ")");
+            InvokeLater(buttons[0]);
+        }
+
+        private static AutomationElement? FindVia(UIA3Automation automation, RecipeVia via, string process)
+        {
+            var found = Owned(automation, process, e => (e.Properties.Name.ValueOrDefault ?? "").StartsWith(via.Window, StringComparison.Ordinal));
+            if (found.Count > 1)
+                throw new CfxFileException(IssueCodes.MultipleWindows, via.Window);
+            return found.FirstOrDefault();
+        }
+
+        private static AutomationElement FindMenu(UIA3Automation automation, RecipeOpen open, string process, string target)
+        {
+            if (open.WindowId.Length > 0)
+            {
+                var main = Find(automation, open.WindowId, process)
+                    ?? throw new CfxFileException(IssueCodes.WindowNotFound, open.WindowId, process);
+                var byId = main.FindAllDescendants(cf => cf.ByAutomationId(open.MenuId));
+                return byId.Length == 1 ? byId[0] : throw new CfxFileException(IssueCodes.OpenFailed, target + " (" + open.MenuId + ")");
+            }
+            // 主視窗沒有 ID 也可能沒有標題：找出唯一一個第一層名稱相符的選單
+            foreach (var window in Owned(automation, process, _ => true))
+            {
+                var menus = window.FindAllDescendants(cf => cf.ByControlType(ControlType.Menu).Or(cf.ByControlType(ControlType.MenuBar)))
+                    .Where(m => ChildrenNamed(m, open.Path[0]).Length == 1).ToList();
+                if (menus.Count == 1)
+                {
+                    // 視窗不在最前面時，展開的選單會立刻收合
+                    ProcessWindows.BringToFront(window.Properties.NativeWindowHandle.ValueOrDefault);
+                    return menus[0];
+                }
+            }
+            throw new CfxFileException(IssueCodes.OpenFailed, target + " (" + open.Path[0] + ")");
+        }
+
+        private static AutomationElement[] ChildrenNamed(AutomationElement parent, string name) => parent.FindAllChildren()
+            .Where(e => (e.Properties.Name.ValueOrDefault ?? "").Trim() == name.Trim()).ToArray();
+
         private static AutomationElement? Find(UIA3Automation automation, RecipeWindow window)
         {
             if (window.AutomationId.Length > 0)
@@ -52,6 +106,8 @@ namespace CfxSetup.Automation
             var found = automation.GetDesktop().FindAllChildren()
                 .Where(e => (e.Properties.Name.ValueOrDefault ?? "") == window.Title && IsProcess(e.Properties.ProcessId.ValueOrDefault, window.Process))
                 .ToList();
+            if (found.Count == 0)
+                found = Owned(automation, window.Process, e => (e.Properties.Name.ValueOrDefault ?? "") == window.Title);
             if (found.Count > 1)
                 throw new CfxFileException(IssueCodes.MultipleWindows, window.Title ?? "");
             return found.FirstOrDefault();
@@ -63,23 +119,59 @@ namespace CfxSetup.Automation
                 .FindAllChildren(cf => cf.ByAutomationId(automationId))
                 .Where(e => IsProcess(e.Properties.ProcessId.ValueOrDefault, process))
                 .ToList();
+            if (found.Count == 0)
+                found = Owned(automation, process, e => (e.Properties.AutomationId.ValueOrDefault ?? "") == automationId);
             if (found.Count > 1)
                 throw new CfxFileException(IssueCodes.MultipleWindows, automationId);
             return found.FirstOrDefault();
         }
 
-        /// <summary>依名稱逐層找到選單項目並直接觸發，不需要展開選單，也不使用座標。</summary>
-        private static void ClickMenu(AutomationElement main, RecipeOpen open, string target)
+        /// <summary>附屬在其他視窗底下的視窗不在桌面清單中，改由 Windows 的視窗清單尋找，與掃描使用的來源相同。</summary>
+        private static List<AutomationElement> Owned(UIA3Automation automation, string process, Func<AutomationElement, bool> matches)
         {
-            var item = Single(main.FindAllDescendants(cf => cf.ByAutomationId(open.MenuId)), open.MenuId);
+            var found = new List<AutomationElement>();
+            foreach (var window in ProcessWindows.GetAll().Where(w => IsProcess(w.ProcessId, process)))
+            {
+                try
+                {
+                    var element = automation.FromHandle(window.Handle);
+                    if (matches(element))
+                        found.Add(element);
+                }
+                catch (Exception)
+                {
+                    // 視窗剛好關閉，不影響其他視窗
+                }
+            }
+            return found;
+        }
+
+        /// <summary>依名稱逐層找到選單項目並直接觸發，不使用座標。WPF 的下一層要展開後才存在，找不到時才展開。</summary>
+        private static void ClickMenu(AutomationElement menu, RecipeOpen open, string target)
+        {
+            var item = menu;
             foreach (string name in open.Path)
             {
-                item = Single(item.FindAllChildren()
-                    .Where(e => (e.Properties.Name.ValueOrDefault ?? "").Trim() == name.Trim()).ToArray(), name);
+                var parent = item;
+                var found = ChildrenNamed(parent, name);
+                if (found.Length == 0 && parent.Patterns.ExpandCollapse.PatternOrDefault is { } expander)
+                {
+                    expander.Expand();
+                    found = WaitUntil(() => ChildrenNamed(parent, name) is { Length: > 0 } shown ? shown : null, 3000) ?? found;
+                }
+                item = Single(found, name);
             }
             if (!item.Properties.IsEnabled.ValueOrDefault)
                 throw new CfxFileException(IssueCodes.OpenFailed, target);
 
+            InvokeLater(item);
+
+            AutomationElement Single(AutomationElement[] found, string name) =>
+                found.Length == 1 ? found[0] : throw new CfxFileException(IssueCodes.OpenFailed, target + " (" + name + ")");
+        }
+
+        private static void InvokeLater(AutomationElement item)
+        {
             // 若開啟的是強制回應視窗，觸發動作要等視窗關閉才會返回，所以不在這裡等它；
             // 是否成功由視窗有沒有出現來判斷
             Task.Run(() =>
@@ -90,9 +182,6 @@ namespace CfxSetup.Automation
                 else
                     item.Patterns.LegacyIAccessible.Pattern.DoDefaultAction();
             }).ContinueWith(t => t.Exception, TaskContinuationOptions.OnlyOnFaulted);
-
-            AutomationElement Single(AutomationElement[] found, string name) =>
-                found.Length == 1 ? found[0] : throw new CfxFileException(IssueCodes.OpenFailed, target + " (" + name + ")");
         }
 
         internal static T? WaitUntil<T>(Func<T?> find, int timeoutMs) where T : class
@@ -131,7 +220,7 @@ namespace CfxSetup.Automation
         private readonly int _processId;
 
         /// <summary>剛填寫、可能還沒交給程式的欄位。</summary>
-        private string? _pendingId;
+        private AutomationElement? _pending;
 
         public FlaUiSession(UIA3Automation automation, AutomationElement window)
         {
@@ -213,7 +302,7 @@ namespace CfxSetup.Automation
                 // 取得焦點失敗時還沒有寫入任何內容，直接停止最安全
                 if (!TryFocus(e))
                     throw new CfxFileException(IssueCodes.FocusFailed);
-                _pendingId = e.Properties.AutomationId.ValueOrDefault ?? "";
+                _pending = e;
             }
             pattern.SetValue(value);
             return true;
@@ -272,14 +361,14 @@ namespace CfxSetup.Automation
         private void CommitPending(AutomationElement button)
         {
             bool moved = TryFocus(button);
-            if (!moved && _pendingId != null)
+            if (!moved && _pending != null)
             {
                 moved = OfTypes("Edit").Any(e => e.Properties.IsEnabled.ValueOrDefault
-                    && e.Properties.AutomationId.ValueOrDefault != _pendingId && TryFocus(e));
+                    && !e.Equals(_pending) && TryFocus(e));
                 if (!moved)
                     throw new CfxFileException(IssueCodes.FocusFailed);
             }
-            _pendingId = null;
+            _pending = null;
         }
 
         private static void Send(Action action)
@@ -303,6 +392,12 @@ namespace CfxSetup.Automation
             {
                 string name = locator.Substring(Locator.NamePrefix.Length);
                 return OfTypes(Locator.NamedTypes).Where(e => NameOf(e) == name).ToArray();
+            }
+            if (locator.StartsWith(Locator.EditPrefix, StringComparison.Ordinal))
+            {
+                var edits = OfTypes("Edit");
+                int number = Locator.EditIndex(locator, edits.Length);
+                return number < 0 ? Array.Empty<AutomationElement>() : new[] { edits[number] };
             }
             if (!locator.StartsWith(Locator.LabelPrefix, StringComparison.Ordinal))
                 return _window.FindAllDescendants(cf => cf.ByAutomationId(locator));

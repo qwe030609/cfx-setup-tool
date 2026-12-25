@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 
 namespace CfxSetup.Core
@@ -9,6 +10,7 @@ namespace CfxSetup.Core
     /// <list type="bullet">
     /// <item><c>txtId</c>：AutomationId，最穩定，優先使用</item>
     /// <item><c>label:Port</c>：標題文字為 Port，取同一列右側最近的輸入欄位</item>
+    /// <item><c>edit:3/9</c>：視窗中共 9 個輸入框的第 3 個；沒有 ID 也沒有標題時才使用。總數不同就視為找不到，避免程式改版後填錯欄位</item>
     /// <item><c>name:Save</c>：名稱為 Save 的按鈕或核取方塊</item>
     /// </list>
     /// </summary>
@@ -16,9 +18,19 @@ namespace CfxSetup.Core
     {
         public const string LabelPrefix = "label:";
         public const string NamePrefix = "name:";
+        public const string EditPrefix = "edit:";
 
         public static readonly string[] InputTypes = { "Edit", "CheckBox" };
         public static readonly string[] NamedTypes = { "Button", "CheckBox" };
+
+        /// <summary>由 edit:3/9 取得從 0 開始的位置；寫法錯誤或總數不符時為 -1。</summary>
+        public static int EditIndex(string locator, int count)
+        {
+            var parts = locator.Substring(EditPrefix.Length).Split('/');
+            return parts.Length == 2 && int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out int number)
+                && int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out int total)
+                && total == count && number >= 1 && number <= total ? number - 1 : -1;
+        }
 
         /// <summary>
         /// 找出標題右側、同一列中最近的欄位；找不到時回傳 -1。
@@ -113,6 +125,8 @@ namespace CfxSetup.Core
             var labels = all.Where(e => e.ControlType == "Text" && e.Name.Trim().Length > 0).ToList();
             var inputs = all.Where(e => Locator.InputTypes.Contains(e.ControlType)).ToList();
             var named = all.Where(e => Locator.NamedTypes.Contains(e.ControlType)).ToList();
+            var edits = inputs.Where(e => e.ControlType == "Edit").ToList();
+            var titles = known?.TitlesOf(root.Name, edits.Count);
             var boxes = inputs.Select(i => i.Bounds).ToList();
             var variables = sample?.Setup == null ? new Dictionary<string, string>()
                 : Variables.All.ToDictionary(v => v, v => Variables.Expand("{" + v + "}", sample, sample.Setup));
@@ -134,10 +148,18 @@ namespace CfxSetup.Core
                          && named.Count(e => e.Name.Trim() == element.Name.Trim()) == 1)
                     locator = Locator.NamePrefix + element.Name.Trim();
 
+                string? title = null;
+                if (locator == null && element.ControlType == "Edit" && element.AutomationId.Length == 0)
+                {
+                    int index = edits.IndexOf(element);
+                    locator = Locator.EditPrefix + (index + 1).ToString(CultureInfo.InvariantCulture) + "/" + edits.Count.ToString(CultureInfo.InvariantCulture);
+                    title = element.Title.Length > 0 ? element.Title : titles?[index] ?? "#" + (index + 1).ToString(CultureInfo.InvariantCulture);
+                }
+
                 var kind = element.ControlType == "Edit" ? CandidateKind.Text
                     : element.ControlType == "CheckBox" ? CandidateKind.CheckBox : CandidateKind.Button;
                 // 輸入框的 Name 不可靠：WinForms 會把其他標題當成它的名稱
-                string text = kind == CandidateKind.Text ? label ?? element.AutomationId
+                string text = kind == CandidateKind.Text ? label ?? title ?? element.AutomationId
                     : element.Name.Trim().Length > 0 ? element.Name.Trim() : label ?? element.AutomationId;
                 string current = kind == CandidateKind.Text ? element.Value ?? ""
                     : kind == CandidateKind.CheckBox ? (element.ToggleState == "On" ? RecipeField.On : RecipeField.Off) : "";

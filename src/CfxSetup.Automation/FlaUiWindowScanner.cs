@@ -9,6 +9,7 @@ using CfxSetup.Core;
 using CfxSetup.ViewModels;
 using FlaUI.Core;
 using FlaUI.Core.AutomationElements;
+using FlaUI.Core.Definitions;
 using FlaUI.UIA3;
 
 namespace CfxSetup.Automation
@@ -178,6 +179,30 @@ namespace CfxSetup.Automation
         [DllImport("user32.dll")]
         private static extern bool GetCursorPos(out CursorPoint point);
 
+        /// <summary>輸入框樣板裡的標題只有原始檢視看得到；沒有或讀不到時為空字串。</summary>
+        private static string InnerTitle(AutomationElement edit, string? value)
+        {
+            try
+            {
+                var walker = edit.Automation.TreeWalkerFactory.GetRawViewWalker();
+                var pending = new Queue<AutomationElement>(RawChildren(edit, walker));
+                for (int visited = 0; pending.Count > 0 && visited < 50; visited++)
+                {
+                    var element = pending.Dequeue();
+                    string name = (element.Properties.Name.ValueOrDefault ?? "").Trim();
+                    if (element.Properties.ControlType.ValueOrDefault == ControlType.Text && name.Length > 0 && name != value)
+                        return name;
+                    foreach (var child in RawChildren(element, walker))
+                        pending.Enqueue(child);
+                }
+            }
+            catch (Exception ex) when (ex is COMException || ex is TimeoutException)
+            {
+                // 標題只是輔助資訊，讀不到時改用其他方式命名
+            }
+            return "";
+        }
+
         private static ElementInfo Read(AutomationElement element, ref int remaining, Func<AutomationElement, AutomationElement[]> children)
         {
             remaining--;
@@ -194,6 +219,9 @@ namespace CfxSetup.Automation
                 Value = isPassword ? "***" : element.Patterns.Value.PatternOrDefault?.Value.ValueOrDefault,
                 ToggleState = element.Patterns.Toggle.PatternOrDefault?.ToggleState.ValueOrDefault.ToString(),
             };
+
+            if (info.ControlType == "Edit" && info.AutomationId.Length == 0 && !isPassword)
+                info.Title = InnerTitle(element, info.Value);
 
             foreach (var child in children(element))
             {

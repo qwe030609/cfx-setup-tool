@@ -161,6 +161,52 @@ public class BuilderTests : IDisposable
         Assert.Equal(new[] { StepPlanner.NoStatus }, plan.Notes);
     }
 
+    /// <summary>輸入框沒有 ID 也沒有標題，全部排在分頁裡。</summary>
+    private static ElementInfo Untitled(params string[] values)
+    {
+        var root = Window(values.Select((v, i) => Disabled(E("Edit", value: v, y: i * 32))).ToArray());
+        root.Name = "SettingView";
+        root.Children.Add(Disabled(E("Button", name: "Connect", y: 400)));
+        root.Children.Add(E("Button", name: "DisConnect", x: 400, y: 400));
+        return root;
+    }
+
+    [Fact]
+    public void 沒有ID與標題的輸入框_以順序定位_並由設定檔提供標題()
+    {
+        var labels = FieldLabels.Parse("""{"Handle":"{handle}","Channel":"eqpevent","SettingView":{"titles":["Handle","Channel","Vendor"],"open":{"windowId":"","menuId":"","path":["MES","Edit"],"via":{"window":"Server Window","button":"CFX"}}}}""", "f.json");
+        Assert.Equal("CFX", labels.OpenerOf("SettingView")!.Via!.Button);
+        Assert.Null(labels.OpenerOf("Other"));
+        var recipe = RunnerTests.SampleRecipe();
+        recipe.Window.Open = labels.OpenerOf("SettingView");
+        Assert.Equal("Server Window", Recipe.Parse(recipe.ToJson(), "r.json").Window.Open!.Via!.Window);
+        Assert.Equal(new[] { "A", "B", "C" }, FieldLabels.Parse("""{"W":["A","B","C"]}""", "f.json").TitlesOf("W", 3));
+        var root = Untitled("OTHER", "event", "x");
+        var found = CandidateFinder.Find(root, RunnerTests.Device(), labels).Where(c => c.Kind == CandidateKind.Text).ToList();
+        Assert.Equal(new[] { "edit:1/3", "edit:2/3", "edit:3/3" }, found.Select(c => c.Locator));
+        Assert.Equal(new[] { "Handle", "Channel", "Vendor" }, found.Select(c => c.Label));
+        Assert.Equal(new[] { "{handle}", "eqpevent", "" }, found.Select(c => c.Suggestion));
+        var plan = StepPlanner.Plan(CandidateFinder.Find(root, RunnerTests.Device(), labels));
+        Assert.Equal("Click:name:DisConnect? WaitEnabled:name:Connect", Steps(plan.Before));
+        Assert.Equal("Click:name:Connect WaitEnabled:name:DisConnect", Steps(plan.After));
+
+        // 輸入框數量不同時，不可套用標題
+        var other = CandidateFinder.Find(Untitled("OTHER", "event"), RunnerTests.Device(), labels);
+        Assert.Equal(new[] { "#1", "#2" }, other.Where(c => c.Kind == CandidateKind.Text).Select(c => c.Label));
+        // 能從元件本身讀到標題時優先使用
+        root.Children[0].Title = "Vendor";
+        Assert.Equal("Vendor", CandidateFinder.Find(root, RunnerTests.Device(), labels)[0].Label);
+    }
+
+    [Theory]
+    [InlineData("edit:1/3", 0)]
+    [InlineData("edit:3/3", 2)]
+    [InlineData("edit:4/3", -1)]
+    [InlineData("edit:0/3", -1)]
+    [InlineData("edit:1/4", -1)]
+    [InlineData("edit:1", -1)]
+    public void 順序定位_總數不符就找不到(string locator, int expected) => Assert.Equal(expected, Locator.EditIndex(locator, 3));
+
     [Fact]
     public void 流程_沒有連線時掃描_仍會先斷線再填寫()
     {

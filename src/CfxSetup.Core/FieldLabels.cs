@@ -13,6 +13,7 @@ namespace CfxSetup.Core
     public sealed class FieldLabels
     {
         private readonly Dictionary<string, string> _values;
+        private readonly Dictionary<string, IReadOnlyList<string>> _titles = new Dictionary<string, IReadOnlyList<string>>();
 
         public FieldLabels(IEnumerable<KeyValuePair<string, string>> values)
         {
@@ -21,13 +22,45 @@ namespace CfxSetup.Core
                 _values[StepPlanner.Normalize(pair.Key)] = pair.Value;
         }
 
+        private readonly Dictionary<string, RecipeOpen> _openers = new Dictionary<string, RecipeOpen>();
+
+        /// <summary>已知的開啟方式。有些選單要展開後才讀得到，掃描時找不到。</summary>
+        public RecipeOpen? OpenerOf(string window) => _openers.TryGetValue(window, out var open) ? open : null;
+
         public static FieldLabels Empty { get; } = new FieldLabels(Array.Empty<KeyValuePair<string, string>>());
 
         /// <summary>檔案不存在時只依目前值推測。</summary>
-        public static FieldLabels Load(string path) => !File.Exists(path) ? Empty
-            : new FieldLabels(JsonText.ParseObject(File.ReadAllText(path), Path.GetFileName(path)).Properties()
-                .Where(p => p.Value.Type == JTokenType.String)
+        public static FieldLabels Load(string path) =>
+            File.Exists(path) ? Parse(File.ReadAllText(path), Path.GetFileName(path)) : Empty;
+
+        /// <summary>文字：標題對應的值。陣列：這個視窗的輸入框由上而下的標題，給讀不到標題的視窗使用。物件：titles 同上，open 是開啟這個視窗的方式。</summary>
+        public static FieldLabels Parse(string text, string fileName)
+        {
+            var properties = JsonText.ParseObject(text, fileName).Properties().ToList();
+            var labels = new FieldLabels(properties.Where(p => p.Value.Type == JTokenType.String)
                 .Select(p => new KeyValuePair<string, string>(p.Name, (string)p.Value!)));
+            foreach (var property in properties.Where(p => p.Value.Type == JTokenType.Array))
+                labels._titles[property.Name] = property.Value.Select(v => v.ToString()).ToList();
+            foreach (var property in properties.Where(p => p.Value.Type == JTokenType.Object))
+            {
+                try
+                {
+                    labels._openers[property.Name] = property.Value["open"]?.ToObject<RecipeOpen>()
+                        ?? throw new CfxFileException(IssueCodes.MissingField, fileName, property.Name + ".open");
+                    if (property.Value["titles"] is JArray titles)
+                        labels._titles[property.Name] = titles.Select(v => v.ToString()).ToList();
+                }
+                catch (Newtonsoft.Json.JsonException)
+                {
+                    throw new CfxFileException(IssueCodes.InvalidJson, fileName);
+                }
+            }
+            return labels;
+        }
+
+        /// <summary>輸入框數量也要相同才採用；數量不同代表程式版本不同，順序不可信。</summary>
+        public IReadOnlyList<string>? TitlesOf(string window, int count) =>
+            _titles.TryGetValue(window, out var titles) && titles.Count == count ? titles : null;
 
         public string? Find(string label) => _values.TryGetValue(StepPlanner.Normalize(label), out var value) ? value : null;
     }

@@ -113,9 +113,11 @@ namespace CfxSetup.ViewModels
 
         /// <summary>只以圖示顯示的選單沒有名稱，以文字說明代替。</summary>
         public override string ToString() => Open == null ? _loc["build_open_manual"]
-            : string.Join(" → ", Open.Path.Select(n => n.Trim().Length > 0 ? n.Trim() : _loc["build_open_icon"]));
+            : string.Join(" → ", Open.Path.Select(n => n.Trim().Length > 0 ? n.Trim() : _loc["build_open_icon"])
+                .Concat(Open.Via == null ? Array.Empty<string>() : new[] { Open.Via.Button.Trim() }));
 
         internal bool SameAs(RecipeOpen other) => Open != null && Open.WindowId == other.WindowId && Open.MenuId == other.MenuId
+            && Open.Via?.Window == other.Via?.Window && Open.Via?.Button == other.Via?.Button
             && Open.Path.Select(n => n.Trim()).SequenceEqual(other.Path.Select(n => n.Trim()));
     }
 
@@ -411,8 +413,9 @@ namespace CfxSetup.ViewModels
         {
             var options = new List<OpenOption> { new OpenOption(null, Loc) };
             options.AddRange(menus.Select(m => new OpenOption(m, Loc)));
-            var wanted = old?.Window.Open is { } open && old.Window.AutomationId == window.AutomationId ? open
-                : RelatedWindows.FindOpener(menus, window.AutomationId, window.Title);
+            var wanted = old?.Window.Open is { } open && old.Window.AutomationId == window.AutomationId
+                    && (window.AutomationId.Length > 0 || old.Window.Title == window.Title) ? open
+                : _labels?.OpenerOf(window.Title) ?? RelatedWindows.FindOpener(menus, window.AutomationId, window.Title);
             var selected = wanted == null ? options[0] : options.FirstOrDefault(o => o.SameAs(wanted));
             if (selected == null)
             {
