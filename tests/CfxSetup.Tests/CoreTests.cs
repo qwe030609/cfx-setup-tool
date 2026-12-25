@@ -39,8 +39,13 @@ public class CoreTests
     [InlineData("auto insertion machine ", MachineTypes.AutoInsertion)]
     [InlineData("Auto 3D Soldering AOI Machine", MachineTypes.Aoi3D)]
     [InlineData("Auto UV Machine", MachineTypes.AutoUv)]
-    [InlineData("Auto UVX Machine", null)]
-    [InlineData("Auto Burn-in Machine", null)]
+    [InlineData("Auto UVX Machine", "AUTO_UVX")]
+    [InlineData("Auto coating AOI machine", "AUTO_COATING_AOI")]
+    [InlineData(" ERSA  Soldering-Machine ", "ERSA_SOLDERING")]
+    [InlineData("../a\\b", "A_B")]
+    [InlineData("自動機台", null)]
+    [InlineData("", null)]
+    [InlineData("Auto Burn-in Machine", "AUTO_BURN_IN")]
     public void 依alias判斷機台類型(string alias, string? expected) => Assert.Equal(expected, MachineTypes.FromAlias(alias));
 
     [Fact]
@@ -84,7 +89,11 @@ public class CoreTests
     {
         Assert.Equal(new[] { "E-103" }, Codes(TestData.Item(Sie, name: "CFX.X00.OT99999999")));
         Assert.Equal(new[] { "E-105" }, Codes(TestData.Item(Sie, uri: "HOST:30100")));
-        Assert.Equal(new[] { "E-106" }, Codes(TestData.Item(Sie, alias: "Auto Burn-in Machine")));
+        Assert.Empty(Codes(TestData.Item(Sie, alias: "Auto Burn-in Machine")));   // 沒見過的機台也能直接輸出
+        var noAlias = TestData.Item(Sie, alias: "");
+        Assert.Equal("TYPE_OT0000", noAlias.MachineType);
+        noAlias.MachineType = null;
+        Assert.Equal(new[] { "E-106" }, Codes(noAlias));
         Assert.Equal(new[] { "E-107" }, Codes(TestData.Item(Sie, line: "L99")));
         Assert.Equal(new[] { "E-104" }, Codes(TestData.Item(Sie, "OT1/../../x", host: "HOSTA")));
     }

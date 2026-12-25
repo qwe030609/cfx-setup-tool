@@ -61,7 +61,7 @@ namespace CfxSetup.Core
 
             string machineType = Optional("cfxSetup.machineType");
             var sie = AmqpEndpoint.Parse(Optional("cfxSetup.sieRemoteUrl"));
-            if (_json.SelectToken("cfxSetup.schemaVersion") is JValue { Value: 1L } && MachineTypes.All.Contains(machineType) && sie != null)
+            if (_json.SelectToken("cfxSetup.schemaVersion") is JValue { Value: 1L } && MachineTypes.IsValid(machineType) && sie != null)
                 Setup = new DeviceSetup(machineType, sie);
             string createdFrom = Optional("cfxSetup.createdFrom");
             CreatedFrom = createdFrom.Length > 0 ? createdFrom : null;

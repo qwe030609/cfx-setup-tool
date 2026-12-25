@@ -24,6 +24,7 @@ namespace CfxSetup.ViewModels
     {
         private readonly SieStore _store;
         private readonly IDialogs _dialogs;
+        private readonly RecipeStore? _recipes;
         private DeviceRow? _selected;
         private string _outputFolder = "";
         private bool _refreshing;
@@ -33,7 +34,8 @@ namespace CfxSetup.ViewModels
 
         public Localizer Loc { get; }
         public ObservableCollection<DeviceRow> Rows { get; } = new ObservableCollection<DeviceRow>();
-        public IReadOnlyList<string> MachineTypeOptions => MachineTypes.All;
+        /// <summary>只增加、不更換整份清單，否則 WPF 會清掉已選取的項目。</summary>
+        public ObservableCollection<string> MachineTypeOptions { get; } = new ObservableCollection<string>(MachineTypes.Known);
         public IReadOnlyList<SieLine> SieOptions { get; private set; }
 
         public RelayCommand AddCommand { get; }
@@ -41,8 +43,9 @@ namespace CfxSetup.ViewModels
         public RelayCommand BrowseCommand { get; }
         public RelayCommand GenerateCommand { get; }
 
-        public GenerateViewModel(SieStore store, IDialogs dialogs, Localizer loc)
+        public GenerateViewModel(SieStore store, IDialogs dialogs, Localizer loc, RecipeStore? recipes = null)
         {
+            _recipes = recipes;
             _store = store;
             _dialogs = dialogs;
             Loc = loc;
@@ -98,7 +101,7 @@ namespace CfxSetup.ViewModels
                     continue;
                 try
                 {
-                    Rows.Add(new DeviceRow(new ConfigItem(DeviceFile.Load(path), _store.Current), OnRowEdited, _store));
+                    AddRow(DeviceFile.Load(path));
                 }
                 catch (CfxFileException ex)
                 {
@@ -117,8 +120,20 @@ namespace CfxSetup.ViewModels
         /// <summary>加入由範本建立、尚未存成檔案的機台。</summary>
         public void AddDevice(DeviceFile device)
         {
-            Rows.Add(new DeviceRow(new ConfigItem(device, _store.Current), OnRowEdited, _store));
+            AddRow(device);
             Revalidate();
+        }
+
+        private void AddRow(DeviceFile device)
+        {
+            var item = new ConfigItem(device, _store.Current);
+            // 選項必須比資料列先存在，下拉選單才顯示得出來
+            foreach (string type in (_recipes?.Types() ?? Array.Empty<string>()).Concat(new[] { item.MachineType }).OfType<string>())
+            {
+                if (!MachineTypeOptions.Contains(type))
+                    MachineTypeOptions.Add(type);
+            }
+            Rows.Add(new DeviceRow(item, OnRowEdited, _store));
         }
 
         private void Remove()

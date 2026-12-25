@@ -118,16 +118,16 @@ public class RestartTests
     public void 監聽位址是否在這台電腦上(string? ip, bool missing) => Assert.Equal(missing, ProgramRestarter.IsAddressMissing(_host, ip));
 
     [Fact]
-    public void 只有3DAOI提供重啟_並找出監聽欄位()
+    public void 只有CFXService提供重啟_並找出監聽欄位()
     {
         var root = new ElementInfo { ControlType = "Window" };
         root.Children.Add(new ElementInfo { ControlType = "Text", Name = "TCP Server IP", Bounds = new Box(0, 0, 100, 20) });
         root.Children.Add(new ElementInfo { ControlType = "Edit", AutomationId = "txtIp", Value = "192.0.2.88", Bounds = new Box(110, 0, 100, 20) });
         var found = CandidateFinder.Find(root, RunnerTests.Device());
-        Assert.Equal("192.0.2.88", StepPlanner.PlanRestart(MachineTypes.Aoi3D, found)!.ListenIp);
-        Assert.Equal("txtIp", StepPlanner.PlanRestart(MachineTypes.Aoi3D, found)!.ListenIpId);
-        Assert.Null(StepPlanner.PlanRestart(MachineTypes.Aoi3D, found)!.ListenPortId);
-        Assert.Null(StepPlanner.PlanRestart(MachineTypes.AutoInsertion, found));
-        Assert.Null(StepPlanner.PlanRestart(MachineTypes.AutoUv, found));
+        Assert.Equal("192.0.2.88", StepPlanner.PlanRestart("CFXService", found)!.ListenIp);
+        Assert.Equal("txtIp", StepPlanner.PlanRestart("CFXService", found)!.ListenIpId);
+        Assert.Null(StepPlanner.PlanRestart("CFXService", found)!.ListenPortId);
+        Assert.Null(StepPlanner.PlanRestart("Auto Inserter", found));
+        Assert.Null(StepPlanner.PlanRestart("CfxClient", found));
     }
 }

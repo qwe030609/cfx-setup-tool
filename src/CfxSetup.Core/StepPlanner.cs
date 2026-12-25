@@ -30,6 +30,7 @@ namespace CfxSetup.Core
         public const string ButtonStatus = "plan_button_status";
         public const string Restart = "plan_restart";
         public const string CanRestart = "plan_can_restart";
+        private const string RestartableProcess = "CFXService";
 
         private static readonly string[] SaveNames =
         {
@@ -96,11 +97,11 @@ namespace CfxSetup.Core
         }
 
         /// <summary>
-        /// 只有 3D AOI 的 CFXService 是獨立的小程式，重新啟動不會影響設備動作；其他機台一律不提供。
+        /// CFXService 是獨立的 CFX 小程式，重新啟動不會影響設備動作；其他程式可能是機台主程式，一律不提供。
         /// </summary>
-        public static RecipeRestart? PlanRestart(string machineType, IReadOnlyList<Candidate> candidates)
+        public static RecipeRestart? PlanRestart(string process, IReadOnlyList<Candidate> candidates)
         {
-            if (machineType != MachineTypes.Aoi3D)
+            if (!string.Equals(process, RestartableProcess, StringComparison.OrdinalIgnoreCase))
                 return null;
             Candidate? Field(string name)
             {

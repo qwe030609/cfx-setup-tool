@@ -190,6 +190,32 @@ public class RunViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task 新機台_產生後帶到建立Recipe_建立後可執行()
+    {
+        var store = new SieStore(_folder.File("sie.json"));
+        store.Update(TestData.Sie(("L01", "192.0.2.10")));
+        var recipes = new RecipeStore(_folder.File("recipes"));
+        var generate = new GenerateViewModel(store, _dialogs, TestData.Loc(), recipes) { OutputFolder = _folder.File("out") };
+        var main = Main(generate, store);
+        generate.AddFiles(new[] { _folder.Write("n.json", TestData.Json(alias: "Auto coating AOI machine", host: "HOST000001")) });
+        Assert.Equal(0, generate.ErrorCount);
+        Assert.Contains("AUTO_COATING_AOI", generate.MachineTypeOptions);
+        generate.GenerateCommand.Execute();
+        Assert.True(main.IsBuilderPage);
+        Assert.Contains("AUTO_COATING_AOI", main.Builder.SampleText);
+
+        var recipe = RunnerTests.SampleRecipe();
+        recipe.MachineType = "AUTO_COATING_AOI";
+        recipes.Save(recipe);
+        Assert.True(File.Exists(_folder.File("recipes/auto_coating_aoi.json")));
+        await _run.OpenAsync(Directory.GetFiles(_folder.File("out")).Single());
+        Assert.Equal(4, _run.Fields.Count);
+        main.IsGeneratePage = true;
+        generate.GenerateCommand.Execute();
+        Assert.True(main.IsRunPage);
+    }
+
+    [Fact]
     public async Task 由範本建立_到離線設定完成()
     {
         var store = new SieStore(_folder.File("sie.json"));

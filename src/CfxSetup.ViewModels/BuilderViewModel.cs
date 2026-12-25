@@ -384,7 +384,7 @@ namespace CfxSetup.ViewModels
             Rows = found.Select(c => new BuilderRow(c, Loc)).ToList();
             Steps.Clear();
             _plan = StepPlanner.Plan(found);
-            _restart = StepPlanner.PlanRestart(sample.Setup!.MachineType, found);
+            _restart = StepPlanner.PlanRestart(window.ProcessName, found);
             if (_restart != null)
                 _plan.Notes.Add(StepPlanner.CanRestart);
             foreach (var row in Rows.Where(r => _plan.TurnOn.Contains(r.Candidate)))

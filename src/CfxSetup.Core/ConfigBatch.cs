@@ -16,7 +16,7 @@ namespace CfxSetup.Core
         public ConfigItem(DeviceFile device, SieConfig sie)
         {
             Device = device;
-            MachineType = MachineTypes.FromAlias(device.Alias);
+            MachineType = MachineTypes.FromDevice(device);
             Sie = sie.Find(device.LineName);
         }
     }

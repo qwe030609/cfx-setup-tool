@@ -49,12 +49,12 @@ namespace CfxSetup.App
                 dialogs.ShowError(loc.Format(ex.Issue));
             }
 
-            var generate = new GenerateViewModel(store, dialogs, loc) 
+            var recipes = new RecipeStore(Path.Combine(BaseFolder, "recipes"));
+            var generate = new GenerateViewModel(store, dialogs, loc, recipes)
             {
                 // 預設放在工具資料夾內，整包複製到機台時設定檔會一起帶過去
                 OutputFolder = Directory.Exists(_settings.OutputFolder) ? _settings.OutputFolder : Path.Combine(BaseFolder, "configs"),
             };
-            var recipes = new RecipeStore(Path.Combine(BaseFolder, "recipes"));
             var connector = new FlaUiConnector();
             var scanner = new FlaUiWindowScanner();
             var labels = FieldLabels.Empty;

@@ -137,7 +137,7 @@ namespace CfxSetup.Core
             string? problem =
                 recipe == null ? "empty"
                 : recipe.SchemaVersion != 1 ? "schemaVersion"
-                : !MachineTypes.All.Contains(recipe.MachineType) ? "machineType"
+                : !MachineTypes.IsValid(recipe.MachineType) ? "machineType"
                 : recipe.Fields.Count == 0 ? "fields"
                 : recipe.Fields.Select(f => f.AutomationId).Distinct().Count() != recipe.Fields.Count ? "fields: duplicate automationId"
                 : recipe.Window.AutomationId.Length == 0 && recipe.Window.Title == null ? "window"

@@ -190,6 +190,16 @@ namespace CfxSetup.ViewModels
                 _dialogs.ShowInfo(done);
                 return;
             }
+            if (!Run.HasRecipe(mine))
+            {
+                // 新機台還不能執行，直接帶到建立 Recipe，並選好這台的設定檔
+                if (_dialogs.Confirm(done + "\n\n" + Loc.Format("generate_go_build", mine.EquipmentId, mine.MachineType)))
+                {
+                    Builder.LoadSample(mine.Path);
+                    IsBuilderPage = true;
+                }
+                return;
+            }
             if (_dialogs.Confirm(done + "\n\n" + Loc.Format("generate_go_run", mine.EquipmentId)))
             {
                 Page = Run;

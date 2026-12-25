@@ -197,7 +197,7 @@ public class RunnerTests
     [InlineData("\"8642\"", "\"86a2\"")]
     [InlineData("[\"Tool\", \"Setup\"]", "[]")]
     [InlineData("\"On\"", "\"Yes\"")]
-    [InlineData("AUTO_INSERTION", "OTHER")]
+    [InlineData("AUTO_INSERTION", "../other")]
     [InlineData("\"txtHost\"", "\"txtId\"")]
     [InlineData("\"schemaVersion\": 1", "\"schemaVersion\": 2")]
     public void Recipe_錯誤內容不會被接受(string from, string to)

@@ -15,6 +15,7 @@ namespace CfxSetup.ViewModels
     {
         public string Path { get; }
         public string EquipmentId { get; }
+        public string MachineType { get; }
         public bool IsThisComputer { get; }
         public string Text { get; }
 
@@ -22,6 +23,7 @@ namespace CfxSetup.ViewModels
         {
             Path = path;
             EquipmentId = device.EquipmentId;
+            MachineType = device.Setup!.MachineType;
             IsThisComputer = isThisComputer;
             Text = $"{(isThisComputer ? "★ " : "")}{device.EquipmentId}    {device.Setup!.MachineType}    {device.LineName}    {AmqpEndpoint.Parse(device.NetworkUri)?.Host}{(device.CreatedFrom == null ? "" : "    *")}";
         }
@@ -130,6 +132,8 @@ namespace CfxSetup.ViewModels
             Raise(nameof(SelectedFile));
             _ = OpenAsync(file.Path);
         }
+
+        public bool HasRecipe(ConfigFile file) => _recipes.Types().Contains(file.MachineType);
 
         public bool IsIdle => !IsBusy;
 

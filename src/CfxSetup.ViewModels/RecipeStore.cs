@@ -27,6 +27,25 @@ namespace CfxSetup.ViewModels
             return found[0].Recipe;
         }
 
+        /// <summary>已有 recipe 的機台類型。這裡只用來提供選項，讀不懂的檔案略過，等真正使用時才報錯。</summary>
+        public IReadOnlyList<string> Types()
+        {
+            var types = new List<string>();
+            if (!Directory.Exists(_folder))
+                return types;
+            foreach (string path in Directory.GetFiles(_folder, "*.json"))
+            {
+                try
+                {
+                    types.Add(Recipe.Load(path).MachineType);
+                }
+                catch (Exception ex) when (ex is CfxFileException || ex is IOException || ex is UnauthorizedAccessException)
+                {
+                }
+            }
+            return types.Distinct().ToList();
+        }
+
         public bool Exists(string machineType) => EntriesOf(machineType).Count > 0;
 
         /// <summary>儲存並取代同機台的 recipe，舊檔備份到 backup 資料夾。</summary>
