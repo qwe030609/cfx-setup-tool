@@ -21,19 +21,23 @@
       <ComboBox ItemsSource="{Binding Windows}" SelectedItem="{Binding Window}" Padding="8,6" VerticalAlignment="Center" />
     </DockPanel>
     <TextBlock DockPanel.Dock="Top" Text="{Binding Loc[build_hint]}" TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="12.5" Margin="0,0,0,8" />
+    <TextBlock DockPanel.Dock="Top" Text="{Binding RecordStatus}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="#C2410C"
+               Visibility="{Binding IsRecording, Converter={StaticResource Visible}}" Margin="0,0,0,8" />
     <TextBlock DockPanel.Dock="Top" Text="{Binding PlanText}" FontWeight="SemiBold" Foreground="#0B6119" Margin="0,0,0,4" />
     <TextBlock DockPanel.Dock="Top" Text="{Binding PlanNotes}" TextWrapping="Wrap" Foreground="#7A5200" Margin="0,0,0,8" />
 
     <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0" LastChildFill="False">
       <CheckBox Content="{Binding Loc[build_advanced]}" IsChecked="{Binding IsAdvanced}" VerticalAlignment="Center" Margin="0,0,20,0" />
       <Button Margin="0,0,20,0" Content="{Binding Loc[build_password]}" Command="{Binding PasswordCommand}" />
-      <CheckBox Content="{Binding Loc[build_restart]}" IsChecked="{Binding RequiresRestart}" VerticalAlignment="Center" />
+      <CheckBox Content="{Binding Loc[build_restart]}" IsChecked="{Binding RequiresRestart}" VerticalAlignment="Center" Margin="0,0,20,0" />
+      <CheckBox Content="{Binding Loc[build_dismiss]}" IsChecked="{Binding DismissDialogs}" VerticalAlignment="Center" />
       <Button DockPanel.Dock="Right" Margin="0" Style="{StaticResource PrimaryButton}" Content="{Binding Loc[build_save]}" Command="{Binding SaveCommand}" />
     </DockPanel>
 
     <DockPanel DockPanel.Dock="Bottom" Height="200" Margin="0,10,0,0">
       <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
         <TextBlock Text="{Binding Loc[build_open]}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0" />
+        <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="{Binding RecordText}" Command="{Binding RecordCommand}" />
         <ComboBox ItemsSource="{Binding OpenOptions}" SelectedItem="{Binding SelectedOpen}" Padding="8,5" VerticalAlignment="Center" />
       </DockPanel>
       <TextBlock DockPanel.Dock="Top" Text="{Binding Loc[build_steps]}" FontWeight="SemiBold" Margin="0,0,0,6" />

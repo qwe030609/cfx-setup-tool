@@ -46,6 +46,13 @@ namespace CfxSetup.ViewModels
         IDisposable StartTracking(out Func<string> report);
     }
 
+    /// <summary>記錄使用者在其他程式上點了哪些元素。只觀察，不攔截也不送出輸入。</summary>
+    public interface IClickRecorder
+    {
+        /// <summary>clicked 會從背景執行緒呼叫；Dispose 停止。</summary>
+        IDisposable Start(Action<RecordedClick> clicked);
+    }
+
     /// <summary>視窗掃描：列出目標視窗的所有元素，用來建立 recipe 的定位資訊。</summary>
     public sealed class ScanViewModel : ObservableObject
     {

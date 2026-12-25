@@ -324,6 +324,28 @@ public class RunViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task 成功後收起視窗_收不起來也不影響結果_失敗時保留()
+    {
+        int calls = 0;
+        _machine.OnTidy = _ => { calls++; return TidyResult.Closed; };
+        await _run.OpenAsync(_file);
+        await _run.StartAsync();
+        Assert.Contains("已關閉設定視窗", _run.Log);
+        _machine.OnTidy = _ => throw new CfxFileException(IssueCodes.UiError, "x");
+        await _run.CompareAsync();
+        await _run.StartAsync();
+        Assert.True(_run.IsSuccess, _run.ResultText);
+        Assert.Equal(1, calls);
+
+        _machine.OnTidy = _ => { calls++; return TidyResult.Closed; };
+        await _run.CompareAsync();
+        _machine.ConnectWorks = false;
+        await _run.StartAsync();
+        Assert.True(_run.IsFailure);
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
     public async Task 沒有設定重啟的recipe不顯示按鈕()
     {
         await _run.OpenAsync(_file);

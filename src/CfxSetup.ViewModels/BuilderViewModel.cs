@@ -113,10 +113,13 @@ namespace CfxSetup.ViewModels
 
         /// <summary>只以圖示顯示的選單沒有名稱，以文字說明代替。</summary>
         public override string ToString() => Open == null ? _loc["build_open_manual"]
+            : Open.Steps != null ? string.Join(" → ", Open.Steps.Select(s => s.Name.Length > 0 ? s.Name : s.AutomationId))
             : string.Join(" → ", Open.Path.Select(n => n.Trim().Length > 0 ? n.Trim() : _loc["build_open_icon"])
                 .Concat(Open.Via == null ? Array.Empty<string>() : new[] { Open.Via.Button.Trim() }));
 
         internal bool SameAs(RecipeOpen other) => Open != null && Open.WindowId == other.WindowId && Open.MenuId == other.MenuId
+            && (Open.Steps ?? new List<RecipeOpenStep>()).Count == (other.Steps ?? new List<RecipeOpenStep>()).Count
+            && (Open.Steps == null || Open.Steps.Zip(other.Steps!, (a, b) => a.SameAs(b)).All(same => same))
             && Open.Via?.Window == other.Via?.Window && Open.Via?.Button == other.Via?.Button
             && Open.Path.Select(n => n.Trim()).SequenceEqual(other.Path.Select(n => n.Trim()));
     }
@@ -138,6 +141,11 @@ namespace CfxSetup.ViewModels
         private StepPlan? _plan;
         private RecipeRestart? _restart;
         private OpenOption? _selectedOpen;
+        private readonly IClickRecorder? _recorder;
+        private readonly List<RecordedClick> _clicks = new List<RecordedClick>();
+        private HashSet<IntPtr> _windowsBefore = new HashSet<IntPtr>();
+        private IDisposable? _recording;
+        private bool _dismissDialogs;
         private bool _isAdvanced;
         private bool _requiresRestart;
         private bool _isBusy;
@@ -159,9 +167,11 @@ namespace CfxSetup.ViewModels
         public RelayCommand DeleteCommand { get; }
         public RelayCommand SaveCommand { get; }
         public RelayCommand PasswordCommand { get; }
+        public RelayCommand RecordCommand { get; }
 
-        public BuilderViewModel(IWindowScanner scanner, IUiConnector connector, RecipeStore recipes, IDialogs dialogs, Localizer loc, FieldLabels? labels = null)
+        public BuilderViewModel(IWindowScanner scanner, IUiConnector connector, RecipeStore recipes, IDialogs dialogs, Localizer loc, FieldLabels? labels = null, IClickRecorder? recorder = null)
         {
+            _recorder = recorder;
             _labels = labels;
             _scanner = scanner;
             _connector = connector;
@@ -180,6 +190,7 @@ namespace CfxSetup.ViewModels
             DeleteCommand = new RelayCommand(() => Steps.Remove(SelectedStep!), () => !IsBusy && SelectedStep != null);
             SaveCommand = new RelayCommand(async () => await SaveAsync(), () => !IsBusy && Rows.Count > 0);
             PasswordCommand = new RelayCommand(async () => await SetPasswordAsync(), () => CanAdd(CandidateKind.Text));
+            RecordCommand = new RelayCommand(async () => await ToggleRecordingAsync(), () => _recorder != null && _sample != null && (!IsBusy || IsRecording));
             Steps.CollectionChanged += (_, _) => RaiseSteps();
             loc.LanguageChanged += (_, _) =>
             {
@@ -188,6 +199,7 @@ namespace CfxSetup.ViewModels
                 foreach (var step in Steps)
                     step.RefreshText();
                 Raise(nameof(SampleText));
+                RaiseRecording();
                 OpenOptions = OpenOptions.ToList();   // 重新產生顯示文字
                 Raise(nameof(OpenOptions));
                 RaiseSteps();
@@ -300,6 +312,85 @@ namespace CfxSetup.ViewModels
             Raise(nameof(PlanNotes));
         }
 
+        public bool DismissDialogs
+        {
+            get => _dismissDialogs;
+            set => Set(ref _dismissDialogs, value);
+        }
+
+        public bool IsRecording => _recording != null;
+        public string RecordText => Loc[IsRecording ? "build_record_stop" : "build_record"];
+
+        /// <summary>錄製中顯示目前記下的步驟，讓使用者確認有沒有點到。</summary>
+        public string RecordStatus => !IsRecording ? "" : _clicks.Count == 0 ? Loc["build_record_hint"]
+            : Loc.Format("build_recorded", string.Join(" → ", _clicks.Select(c => c.Step.Name.Trim().Length > 0 ? c.Step.Name.Trim() : c.Step.AutomationId.Length > 0 ? c.Step.AutomationId : "?")));
+
+        /// <summary>開始錄製；再按一次停止，並自動選好新開啟的視窗、產生 recipe。</summary>
+        public async Task ToggleRecordingAsync()
+        {
+            if (!IsRecording)
+            {
+                _clicks.Clear();
+                try
+                {
+                    _windowsBefore = new HashSet<IntPtr>((await Task.Run(() => _scanner.GetWindows())).Select(w => w.Handle));
+                }
+                catch (Exception ex)
+                {
+                    _dialogs.ShowError(ex.Message);
+                    return;
+                }
+                IsBusy = true;
+                IProgress<RecordedClick> progress = new Progress<RecordedClick>(c =>
+                {
+                    _clicks.Add(c);
+                    Raise(nameof(RecordStatus));
+                });
+                _recording = _recorder!.Start(progress.Report);
+                RaiseRecording();
+                return;
+            }
+
+            var recording = _recording!;
+            await Task.Run(() => recording.Dispose());
+            _recording = null;
+            IsBusy = false;
+            RaiseRecording();
+            await RefreshAsync();
+            var danger = _clicks.FirstOrDefault(c => c.Step.Name.Trim().Length > 0 && CandidateFinder.LooksDangerous(c.Step.Name));
+            if (danger != null && !_dialogs.Confirm(Loc.Format("build_record_danger", danger.Step.Name.Trim())))
+            {
+                _clicks.Clear();
+                return;
+            }
+            Window = FindOpened() ?? Window;
+            if (Window == null || OpenRecording.Build(_clicks, Window.ProcessName, Window.Handle) == null)
+            {
+                _dialogs.ShowInfo(Loc["build_record_none"]);
+                return;
+            }
+            await ScanAsync();
+        }
+
+        /// <summary>錄製期間新出現、而且沒有在裡面點過的視窗，就是最後開啟的設定畫面；無法確定時為 null。</summary>
+        private WindowInfo? FindOpened()
+        {
+            var opened = Windows.Where(w => !_windowsBefore.Contains(w.Handle)
+                && _clicks.Any(c => string.Equals(c.Process, w.ProcessName, StringComparison.OrdinalIgnoreCase))).ToList();
+            var untouched = opened.Where(w => _clicks.All(c => c.Window != w.Handle)).ToList();
+            if (untouched.Count != 1)
+                untouched = opened.Where(w => (w.Title + w.AutomationId).IndexOf("cfx", StringComparison.OrdinalIgnoreCase) >= 0).ToList();
+            return untouched.Count == 1 ? untouched[0] : null;
+        }
+
+        private void RaiseRecording()
+        {
+            Raise(nameof(IsRecording));
+            Raise(nameof(RecordText));
+            Raise(nameof(RecordStatus));
+            RefreshCommands();
+        }
+
         public bool RequiresRestart
         {
             get => _requiresRestart;
@@ -358,7 +449,7 @@ namespace CfxSetup.ViewModels
             if (_sample == null || Window != null)
                 return;
             if (CurrentRecipe() is { Window: var known })
-                Window = Windows.FirstOrDefault(w => known.AutomationId.Length > 0 && w.AutomationId == known.AutomationId
+                Window = Windows.FirstOrDefault(w => (known.AutomationId.Length > 0 ? w.AutomationId == known.AutomationId : w.Title == known.Title)
                     && string.Equals(w.ProcessName, known.Process, StringComparison.OrdinalIgnoreCase));
         }
 
@@ -402,6 +493,7 @@ namespace CfxSetup.ViewModels
             foreach (var row in Rows)
                 row.Unlock = old?.Fields.FirstOrDefault(f => f.AutomationId == row.Candidate.Locator)?.Unlock;
             SetOpenOptions(window, menus, old);
+            DismissDialogs = old?.DismissDialogs == true || _labels?.HasDialogs(window.Title) == true;
             Raise(nameof(Rows));
             Raise(nameof(VisibleRows));
             RaisePlan();
@@ -413,9 +505,10 @@ namespace CfxSetup.ViewModels
         {
             var options = new List<OpenOption> { new OpenOption(null, Loc) };
             options.AddRange(menus.Select(m => new OpenOption(m, Loc)));
-            var wanted = old?.Window.Open is { } open && old.Window.AutomationId == window.AutomationId
+            var recorded = OpenRecording.Build(_clicks, window.ProcessName, window.Handle);
+            var wanted = recorded ?? (old?.Window.Open is { } open && old.Window.AutomationId == window.AutomationId
                     && (window.AutomationId.Length > 0 || old.Window.Title == window.Title) ? open
-                : _labels?.OpenerOf(window.Title) ?? RelatedWindows.FindOpener(menus, window.AutomationId, window.Title);
+                : _labels?.OpenerOf(window.Title) ?? RelatedWindows.FindOpener(menus, window.AutomationId, window.Title));
             var selected = wanted == null ? options[0] : options.FirstOrDefault(o => o.SameAs(wanted));
             if (selected == null)
             {
@@ -530,6 +623,7 @@ namespace CfxSetup.ViewModels
             MachineType = _sample!.Setup!.MachineType,
             RequiresRestart = RequiresRestart,
             Restart = _restart,
+            DismissDialogs = DismissDialogs,
             Window = new RecipeWindow
             {
                 AutomationId = _scannedWindow!.AutomationId, Title = _scannedWindow.AutomationId.Length > 0 ? null : _scannedWindow.Title,
@@ -570,7 +664,7 @@ namespace CfxSetup.ViewModels
             foreach (var command in new[]
                      {
                          RefreshCommand, SampleCommand, ScanCommand, ClickBeforeCommand, ClickAfterCommand, WaitCheckedCommand,
-                         WaitUncheckedCommand, UpCommand, DownCommand, DeleteCommand, SaveCommand, PasswordCommand,
+                         WaitUncheckedCommand, UpCommand, DownCommand, DeleteCommand, SaveCommand, PasswordCommand, RecordCommand,
                      })
                 command.Refresh();
         }

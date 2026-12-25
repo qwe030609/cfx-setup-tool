@@ -83,6 +83,18 @@ internal sealed class SerialContext : SynchronizationContext
     public override void Post(SendOrPostCallback d, object? state)
     {
         lock (_gate)
-            d(state);
+        {
+            // 和 WPF 一樣，await 之後的程式仍要看得到同一個 context
+            var previous = Current;
+            SetSynchronizationContext(this);
+            try
+            {
+                d(state);
+            }
+            finally
+            {
+                SetSynchronizationContext(previous);
+            }
+        }
     }
 }

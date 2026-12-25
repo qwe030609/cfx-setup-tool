@@ -343,6 +343,21 @@ namespace CfxSetup.ViewModels
             return ExecuteAsync(_backup.Select(f => f.Reverse()).ToList(), !_backupNeedsButtons, isRestore: true);
         }
 
+        /// <summary>設定已經成功，視窗收不起來只記錄，不影響結果。</summary>
+        private void ReportTidy(IUiSession ui, Action<RunEvent> report)
+        {
+            try
+            {
+                var result = ui.Tidy(_recipe!.Window);
+                if (result != TidyResult.None)
+                    report(new RunEvent(result == TidyResult.Closed ? "run_closed" : "run_minimized"));
+            }
+            catch (CfxFileException)
+            {
+                report(new RunEvent("run_tidy_failed"));
+            }
+        }
+
         /// <summary>recipe 允許時才顯示重新啟動的按鈕。</summary>
         public bool CanRestart => _recipe?.Restart != null;
         public string RestartText => Loc.Format("run_restart", _recipe?.Window.Process ?? "");
@@ -509,6 +524,12 @@ namespace CfxSetup.ViewModels
                         warning = CheckListening(ui);
                     if (warning != null)
                         history.Add(warning);
+                    else if (outcome.Error == null && !outcome.NotConnected)
+                        ReportTidy(ui, e =>
+                        {
+                            history.Add(e);
+                            ((IProgress<RunEvent>)progress).Report(e);
+                        });   // 有問題時保留視窗，方便查看
                     return outcome;
                 });
                 if (!isRestore)

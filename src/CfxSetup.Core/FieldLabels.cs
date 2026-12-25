@@ -22,6 +22,11 @@ namespace CfxSetup.Core
                 _values[StepPlanner.Normalize(pair.Key)] = pair.Value;
         }
 
+        private readonly HashSet<string> _dismiss = new HashSet<string>();
+
+        /// <summary>已知這個視窗按下按鈕後會跳出「確定」提示。</summary>
+        public bool HasDialogs(string window) => _dismiss.Contains(window);
+
         private readonly Dictionary<string, RecipeOpen> _openers = new Dictionary<string, RecipeOpen>();
 
         /// <summary>已知的開啟方式。有些選單要展開後才讀得到，掃描時找不到。</summary>
@@ -47,6 +52,8 @@ namespace CfxSetup.Core
                 {
                     labels._openers[property.Name] = property.Value["open"]?.ToObject<RecipeOpen>()
                         ?? throw new CfxFileException(IssueCodes.MissingField, fileName, property.Name + ".open");
+                    if (property.Value["dismissDialogs"] is JValue { Value: true })
+                        labels._dismiss.Add(property.Name);
                     if (property.Value["titles"] is JArray titles)
                         labels._titles[property.Name] = titles.Select(v => v.ToString()).ToList();
                 }

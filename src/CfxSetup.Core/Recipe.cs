@@ -47,6 +47,19 @@ namespace CfxSetup.Core
         [JsonProperty(Required = Required.Always)] public string Button { get; set; } = "";
     }
 
+    /// <summary>錄製的一個開啟步驟：在某個視窗中觸發某個元素。</summary>
+    public sealed class RecipeOpenStep
+    {
+        /// <summary>視窗標題的開頭；只用來區分同名的元素，可以是空字串。</summary>
+        public string Window { get; set; } = "";
+        [JsonProperty(Required = Required.Always)] public string Type { get; set; } = "";
+        public string AutomationId { get; set; } = "";
+        public string Name { get; set; } = "";
+
+        public bool SameAs(RecipeOpenStep other) =>
+            Window == other.Window && Type == other.Type && AutomationId == other.AutomationId && Name == other.Name;
+    }
+
     /// <summary>
     /// 設定視窗沒開時，從主視窗的選單開啟它。
     /// 主視窗或選單沒有 ID 時，WindowId 與 MenuId 留空，改以選單第一層的名稱在該程式的視窗中尋找。
@@ -55,6 +68,17 @@ namespace CfxSetup.Core
     {
         /// <summary>null 表示選單會直接開啟設定視窗。</summary>
         public RecipeVia? Via { get; set; }
+
+        /// <summary>錄製的步驟；有值時取代其他欄位。執行時從最後一個目前看得到的步驟開始。</summary>
+        public List<RecipeOpenStep>? Steps { get; set; }
+
+        /// <summary>開啟過程中多出來的中間視窗，完成後要縮小。</summary>
+        public IReadOnlyList<string> IntermediateWindows()
+        {
+            if (Steps == null)
+                return Via == null ? Array.Empty<string>() : new[] { Via.Window };
+            return Steps.Where(s => s.Type != "MenuItem" && s.Window.Length > 0 && s.Window != Steps[0].Window).Select(s => s.Window).Distinct().ToList();
+        }
 
         [JsonProperty(Required = Required.Always)] public string WindowId { get; set; } = "";
         [JsonProperty(Required = Required.Always)] public string MenuId { get; set; } = "";
@@ -119,6 +143,9 @@ namespace CfxSetup.Core
         public List<RecipeAction> Before { get; set; } = new List<RecipeAction>();
         public bool RequiresRestart { get; set; }
 
+        /// <summary>按下按鈕後跳出只有「確定」的提示時，自動按掉。訊息看起來像失敗時仍會停止。</summary>
+        public bool DismissDialogs { get; set; }
+
         /// <summary>null 表示這種機台不提供重新啟動。</summary>
         public RecipeRestart? Restart { get; set; }
 
@@ -157,7 +184,8 @@ namespace CfxSetup.Core
                 : recipe.Window.AutomationId.Length == 0 && recipe.Window.Title == null ? "window"
                 : recipe.AllIds().Any(string.IsNullOrWhiteSpace) ? "automationId"
                 : recipe.Fields.Any(f => f.Type == RecipeFieldType.CheckBox && f.Value != RecipeField.On && f.Value != RecipeField.Off) ? "checkBox value"
-                : recipe.Window.Open is { Path: { Count: 0 } } ? "open.path"
+                : recipe.Window.Open is { Path: { Count: 0 }, Steps: null } ? "open.path"
+                : recipe.Window.Open?.Steps is { } steps && (steps.Count == 0 || steps.Any(s => s.Name.Length == 0 && s.AutomationId.Length == 0)) ? "open.steps"
                 : recipe.Window.Open?.Via is { } via && (via.Window.Trim().Length == 0 || via.Button.Trim().Length == 0) ? "open.via"
                 : recipe.Fields.Any(f => f.Unlock != null && !Regex.IsMatch(f.Unlock.Password, @"\A[0-9]+\z")) ? "unlock.password"
                 : recipe.Restart?.ListenPort is < 1 or > 65535 ? "restart.listenPort"

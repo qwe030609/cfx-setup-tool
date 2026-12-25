@@ -71,7 +71,7 @@ namespace CfxSetup.App
                 new RunViewModel(recipes, connector, new WindowsProgramHost(), dialogs, loc,
                     LocalNames, Folders.LogFolders),
                 new TemplateViewModel(store, dialogs, loc, Environment.MachineName),
-                new BuilderViewModel(scanner, connector, recipes, dialogs, loc, labels),
+                new BuilderViewModel(scanner, connector, recipes, dialogs, loc, labels, new ClickRecorder()),
                 new ScanViewModel(scanner, dialogs, loc), dialogs, access);
             MainWindow = new MainWindow { DataContext = _main };
             MainWindow.Show();

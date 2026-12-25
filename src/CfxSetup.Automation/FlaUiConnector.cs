@@ -32,6 +32,8 @@ namespace CfxSetup.Automation
                 }
                 if (found == null)
                     throw new CfxFileException(IssueCodes.WindowNotFound, shown, window.Process);
+                if (ProcessWindows.RestoreIfMinimized(found.Properties.NativeWindowHandle.ValueOrDefault))
+                    Thread.Sleep(500);
                 return new FlaUiSession(automation, found);
             }
             catch (Exception ex)
@@ -45,6 +47,11 @@ namespace CfxSetup.Automation
 
         private static void Open(UIA3Automation automation, RecipeOpen open, string process, string target)
         {
+            if (open.Steps != null)
+            {
+                RunSteps(automation, open.Steps, process, target);
+                return;
+            }
             if (open.Via == null)
             {
                 ClickMenu(FindMenu(automation, open, process, target), open, target);
@@ -62,6 +69,67 @@ namespace CfxSetup.Automation
             if (buttons.Count != 1 || !buttons[0].Properties.IsEnabled.ValueOrDefault)
                 throw new CfxFileException(IssueCodes.OpenFailed, target + " (" + open.Via.Button + ")");
             InvokeLater(buttons[0]);
+        }
+
+        /// <summary>執行錄製的步驟。中間視窗可能已經開著，所以從最後一個看得到的步驟開始。</summary>
+        private static void RunSteps(UIA3Automation automation, IReadOnlyList<RecipeOpenStep> steps, string process, string target)
+        {
+            int start = steps.Count - 1;
+            while (start > 0 && FindStep(automation, steps[start], process, target) == null)
+                start--;
+            for (int i = start; i < steps.Count; i++)
+            {
+                var step = steps[i];
+                var element = WaitUntil(() => FindStep(automation, step, process, target), OpenTimeoutMs)
+                    ?? throw new CfxFileException(IssueCodes.OpenFailed, target + " (" + (step.Name.Length > 0 ? step.Name : step.AutomationId) + ")");
+                if (step.Type == "MenuItem" && i == start)
+                    BringWindowToFront(automation, element);   // 視窗不在最前面時，展開的選單會立刻收合
+                bool hasNextMenu = i + 1 < steps.Count && step.Type == "MenuItem" && steps[i + 1].Type == "MenuItem";
+                if (hasNextMenu && element.Patterns.ExpandCollapse.PatternOrDefault is { } expander)
+                    expander.Expand();
+                else
+                    InvokeLater(element);
+            }
+        }
+
+        /// <summary>可以操作且唯一的元素；同名的有多個時，以視窗標題區分。</summary>
+        private static AutomationElement? FindStep(UIA3Automation automation, RecipeOpenStep step, string process, string target)
+        {
+            var type = (ControlType)Enum.Parse(typeof(ControlType), step.Type);
+            var found = new List<KeyValuePair<AutomationElement, string>>();
+            foreach (var window in Owned(automation, process, _ => true))
+            {
+                string title = window.Properties.Name.ValueOrDefault ?? "";
+                foreach (var element in window.FindAllDescendants(cf => cf.ByControlType(type)))
+                {
+                    bool matches = step.AutomationId.Length > 0 ? element.Properties.AutomationId.ValueOrDefault == step.AutomationId
+                        : (element.Properties.Name.ValueOrDefault ?? "").Trim() == step.Name;
+                    // 附屬視窗的元素也會出現在主視窗底下，同一個元素只算一次；以附屬視窗的標題為準
+                    int same = matches && element.Properties.IsEnabled.ValueOrDefault ? found.FindIndex(f => f.Key.Equals(element)) : -2;
+                    if (same == -1)
+                        found.Add(new KeyValuePair<AutomationElement, string>(element, title));
+                    else if (same >= 0 && step.Window.Length > 0 && title.StartsWith(step.Window, StringComparison.Ordinal))
+                        found[same] = new KeyValuePair<AutomationElement, string>(element, title);
+                }
+            }
+            if (found.Count > 1)
+                found = found.Where(f => step.Window.Length == 0 ? f.Value.Length == 0 : f.Value.StartsWith(step.Window, StringComparison.Ordinal)).ToList();
+            if (found.Count > 1)
+                throw new CfxFileException(IssueCodes.OpenFailed, target + " (" + step.Name + ")");
+            return found.Select(f => f.Key).FirstOrDefault();
+        }
+
+        private static void BringWindowToFront(UIA3Automation automation, AutomationElement element)
+        {
+            var walker = automation.TreeWalkerFactory.GetControlViewWalker();
+            for (AutomationElement? e = element; e != null; e = walker.GetParent(e))
+            {
+                if (e.Properties.ControlType.ValueOrDefault == ControlType.Window)
+                {
+                    ProcessWindows.BringToFront(e.Properties.NativeWindowHandle.ValueOrDefault);
+                    return;
+                }
+            }
         }
 
         private static AutomationElement? FindVia(UIA3Automation automation, RecipeVia via, string process)
@@ -179,6 +247,8 @@ namespace CfxSetup.Automation
                 var invoke = item.Patterns.Invoke.PatternOrDefault;
                 if (invoke != null)
                     invoke.Invoke();
+                else if (item.Patterns.SelectionItem.PatternOrDefault is { } selection)
+                    selection.Select();
                 else
                     item.Patterns.LegacyIAccessible.Pattern.DoDefaultAction();
             }).ContinueWith(t => t.Exception, TaskContinuationOptions.OnlyOnFaulted);
@@ -384,6 +454,94 @@ namespace CfxSetup.Automation
         }
 
         public IReadOnlyDictionary<IntPtr, string> GetWindows() => ProcessWindows.Get(_processId);
+
+        public UiDialog? ReadDialog(IntPtr window)
+        {
+            if (!ProcessWindows.IsWindow(window))
+                return null;
+            try
+            {
+                var root = _automation.FromHandle(window);
+                var buttons = DialogButtons(root).Select(NameOf).ToList();
+                return new UiDialog(DialogText(root, buttons), buttons);
+            }
+            catch (Exception)
+            {
+                return null;   // 讀到一半關閉；仍然存在時會由呼叫端視為未預期的視窗
+            }
+        }
+
+        /// <summary>有名稱的按鈕，不含標題列的關閉與縮放。</summary>
+        private static List<AutomationElement> DialogButtons(AutomationElement root)
+        {
+            var titleBar = root.FindAllDescendants(cf => cf.ByControlType(ControlType.TitleBar))
+                .SelectMany(t => t.FindAllDescendants()).ToList();
+            return root.FindAllDescendants(cf => cf.ByControlType(ControlType.Button))
+                .Where(b => NameOf(b).Length > 0 && !titleBar.Any(t => t.Equals(b))).ToList();
+        }
+
+        /// <summary>有些提示的文字畫在樣板裡，只有原始檢視讀得到，所以一律用原始檢視。</summary>
+        private string DialogText(AutomationElement root, ICollection<string> buttons)
+        {
+            var walker = _automation.TreeWalkerFactory.GetRawViewWalker();
+            var texts = new List<string>();
+            var pending = new Queue<AutomationElement>(new[] { root });
+            for (int visited = 0; pending.Count > 0 && visited < 200; visited++)
+            {
+                var element = pending.Dequeue();
+                var type = element.Properties.ControlType.ValueOrDefault;
+                string name = NameOf(element);
+                if ((type == ControlType.Text || type == ControlType.Document || type == ControlType.Edit)
+                    && name.Length > 0 && !buttons.Contains(name) && !texts.Contains(name))
+                    texts.Add(name);
+                for (var child = walker.GetFirstChild(element); child != null; child = walker.GetNextSibling(child))
+                    pending.Enqueue(child);
+            }
+            string text = string.Join(" ", texts);
+            return text.Length > 200 ? text.Substring(0, 200) : text;
+        }
+
+        public void PressDialog(IntPtr window, string button)
+        {
+            try
+            {
+                var found = DialogButtons(_automation.FromHandle(window)).Where(b => NameOf(b) == button).ToList();
+                if (found.Count == 1)
+                    Send(() => found[0].Patterns.Invoke.Pattern.Invoke());
+            }
+            catch (Exception)
+            {
+                // 視窗剛好關閉就已達到目的；沒有關閉時，呼叫端會再次發現它並停止
+            }
+        }
+
+        public TidyResult Tidy(RecipeWindow window)
+        {
+            try
+            {
+                var handle = _window.Properties.NativeWindowHandle.ValueOrDefault;
+                var result = WindowTidy.Decide(window, NameOf(_window));
+                if (result == TidyResult.Minimized)
+                    ProcessWindows.Minimize(handle);
+                if (result != TidyResult.Closed)
+                    return result;
+
+                Send(() => _window.Patterns.Window.Pattern.Close());
+                if (FlaUiConnector.WaitUntil(() => ProcessWindows.IsWindow(handle) && ProcessWindows.Get(_processId).ContainsKey(handle) ? null : "closed", 3000) == null)
+                    throw new CfxFileException(IssueCodes.UiError, NameOf(_window));
+                // 中間視窗關閉後會不會影響連線無法得知，所以只縮小
+                foreach (string title in window.Open!.IntermediateWindows())
+                {
+                    foreach (var other in ProcessWindows.GetAll().Where(w => w.ProcessId == _processId && w.Title.StartsWith(title, StringComparison.Ordinal)))
+                        ProcessWindows.Minimize(other.Handle);
+                }
+                return result;
+            }
+            catch (Exception ex) when (!(ex is CfxFileException))
+            {
+                throw new CfxFileException(IssueCodes.UiError, ex.Message);
+            }
+        }
 
         /// <summary>規則與 CandidateFinder 相同，見 Locator 的說明。</summary>
         private AutomationElement[] Resolve(string locator)

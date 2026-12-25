@@ -63,7 +63,11 @@ namespace CfxSetup.Core
     {
         private const int PollMs = 200;
         private const int OfflineTimeoutMs = 10000;
+        private const int DialogWaitMs = 1500;
+        private const int MaxDialogs = 5;
         private bool _notConnected;
+        private bool _clicked;
+        private int _dialogs;
         private const int ReadBackTimeoutMs = 2000;
         private const int WindowSettleMs = 600;
 
@@ -109,7 +113,8 @@ namespace CfxSetup.Core
         /// <param name="allowOffline">SIE 尚未架設：最後一步等不到連線時，不視為失敗。</param>
         public RunResult Run(IReadOnlyList<FieldDiff> fields, bool fieldsOnly, CancellationToken cancel, bool allowOffline = false)
         {
-            _notConnected = false;
+            _notConnected = _clicked = false;
+            _dialogs = 0;
             bool pressed = false;
             try
             {
@@ -144,6 +149,12 @@ namespace CfxSetup.Core
                 {
                     Execute(_recipe.Actions, known, cancel, ref pressed, allowOffline ? _recipe.Actions.LastOrDefault() : null);
                     VerifyAll(fields, known, cancel);
+                    // 提示可能比連線狀態晚一點出現
+                    for (int waited = 0; _recipe.DismissDialogs && waited < DialogWaitMs; waited += PollMs)
+                    {
+                        Guard(known, cancel);
+                        _delay(PollMs);
+                    }
                 }
                 return new RunResult(null, pressed, _notConnected);
             }
@@ -172,7 +183,7 @@ namespace CfxSetup.Core
                 {
                     WaitFor(() => _ui.IsEnabled(action.AutomationId), action, known, cancel, IssueCodes.ElementDisabled);
                     _report(new RunEvent("run_click", action.Label));
-                    pressed = true;
+                    pressed = _clicked = true;
                     _ui.Click(action.AutomationId);
                 }
                 else if (action == optional)
@@ -246,14 +257,38 @@ namespace CfxSetup.Core
             var extra = NewWindows(known);
             for (int waited = 0; extra.Count > 0; waited += PollMs)
             {
+                if (extra.Keys.Any(TryDismiss))
+                {
+                    _delay(PollMs);
+                    extra = NewWindows(known);
+                    waited = 0;
+                    continue;
+                }
                 if (waited >= WindowSettleMs)
-                    throw new CfxFileException(IssueCodes.UnexpectedWindow, extra.Values.First());
+                {
+                    string message = _ui.ReadDialog(extra.Keys.First())?.Message ?? "";
+                    throw new CfxFileException(IssueCodes.UnexpectedWindow, message.Length > 0 ? message : extra.Values.First());
+                }
                 // 對話框會一直停在畫面上；提示文字之類的短暫視窗則會自己消失
                 _report(new RunEvent("run_window", extra.Values.First()));
                 _delay(PollMs);
                 cancel.ThrowIfCancellationRequested();
                 extra = NewWindows(known);
             }
+        }
+
+        /// <summary>只處理按下按鈕之後的提示；其他時候跳出的視窗與這次設定無關，要由人判斷。</summary>
+        private bool TryDismiss(IntPtr window)
+        {
+            if (!_recipe.DismissDialogs || !_clicked || _dialogs >= MaxDialogs)
+                return false;
+            var dialog = _ui.ReadDialog(window);
+            if (dialog?.ConfirmButton == null || dialog.LooksFailed)
+                return false;
+            _dialogs++;
+            _report(new RunEvent("run_dialog", dialog.ConfirmButton, dialog.Message));
+            _ui.PressDialog(window, dialog.ConfirmButton);
+            return true;
         }
 
         private Dictionary<IntPtr, string> NewWindows(IReadOnlyDictionary<IntPtr, string> known) =>

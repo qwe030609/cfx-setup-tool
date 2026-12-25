@@ -21,6 +21,15 @@ namespace CfxSetup.Core
 
         /// <summary>目標程式目前的所有視窗，用來發現執行途中跳出的對話框。Key 為視窗 handle，Value 為標題。</summary>
         IReadOnlyDictionary<IntPtr, string> GetWindows();
+
+        /// <summary>讀取跳出的視窗；已經關閉時為 null。</summary>
+        UiDialog? ReadDialog(IntPtr window);
+
+        /// <summary>按下提示視窗中的按鈕。</summary>
+        void PressDialog(IntPtr window, string button);
+
+        /// <summary>設定成功後收起視窗，見 WindowTidy。做不到時丟出 CfxFileException。</summary>
+        TidyResult Tidy(RecipeWindow window);
     }
 
     public interface IUiConnector

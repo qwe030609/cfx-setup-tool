@@ -97,6 +97,26 @@ namespace CfxSetup.Automation
             SetForegroundWindow(window);
         }
 
+        /// <summary>縮小時元素沒有位置，無法用標題尋找欄位，所以操作前要先還原。</summary>
+        public static bool RestoreIfMinimized(IntPtr window)
+        {
+            const int Restore = 9;
+            if (window == IntPtr.Zero || !IsIconic(window))
+                return false;
+            ShowWindow(window, Restore);
+            return true;
+        }
+
+        public static void Minimize(IntPtr window)
+        {
+            const int MinimizeCommand = 6;
+            if (window != IntPtr.Zero)
+                ShowWindow(window, MinimizeCommand);
+        }
+
+        [DllImport("user32.dll")]
+        public static extern bool IsWindow(IntPtr window);
+
         [DllImport("user32.dll")]
         private static extern bool IsIconic(IntPtr window);
 

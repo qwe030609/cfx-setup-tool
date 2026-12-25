@@ -42,6 +42,7 @@ internal sealed class FakeMachine : IUiSession, IUiConnector
         Log.Add("click " + id);
         if (id == "btnDisconnect") Connected = false;
         if (id == "btnConnect") Connected = ConnectWorks;
+        if (id == "btnConnect" && DialogOnConnect != null) Windows[(IntPtr)77] = "[dialog]";
         OnClick?.Invoke(id);
     }
     /// <summary>設定後，短暫視窗會在接下來幾次查詢中出現，然後消失。</summary>
@@ -54,6 +55,17 @@ internal sealed class FakeMachine : IUiSession, IUiConnector
         return windows;
     }
     public void Dispose() { }
+
+    /// <summary>按下 Connect 後跳出的提示；null 表示不跳出。</summary>
+    public UiDialog? DialogOnConnect { get; set; }
+    public UiDialog? ReadDialog(IntPtr window) => window == (IntPtr)77 ? DialogOnConnect : null;
+    public void PressDialog(IntPtr window, string button)
+    {
+        Log.Add("dialog " + button);
+        Windows.Remove(window);
+    }
+    public Func<RecipeWindow, TidyResult> OnTidy { get; set; } = _ => TidyResult.None;
+    public TidyResult Tidy(RecipeWindow window) => OnTidy(window);
 }
 
 public class RunnerTests
@@ -61,6 +73,47 @@ public class RunnerTests
     private readonly FakeMachine _machine = new();
     private readonly Recipe _recipe = SampleRecipe();
     private readonly List<string> _events = new();
+
+    private RunResult RunWithDialog(string message, bool dismiss, params string[] buttons)
+    {
+        _machine.DialogOnConnect = new UiDialog(message, buttons);
+        _recipe.DismissDialogs = dismiss;
+        var device = Device();
+        return new SetupRunner(_machine, _recipe, e => _events.Add(e.Key), _ => { })
+            .Run(SetupRunner.Compare(_machine, _recipe, device, device.Setup!), false, default);
+    }
+
+    [Theory]
+    [InlineData("[CFX] Connect successfully.")]
+    [InlineData("")]   // 讀不到文字時仍可按，結果由連線狀態判斷
+    public void 只有確定的提示_自動按掉並完成(string message)
+    {
+        Assert.Null(RunWithDialog(message, true, "确定").Error);
+        Assert.Contains("dialog 确定", _machine.Log);
+        Assert.Contains("run_dialog", _events);
+    }
+
+    [Theory]
+    [InlineData("Connect failed", true, new[] { "OK" })]
+    [InlineData("连接失败", true, new[] { "确定" })]
+    [InlineData("Overwrite?", true, new[] { "OK", "Cancel" })]
+    [InlineData("Overwrite?", true, new[] { "Yes" })]
+    [InlineData("Connect successfully", false, new[] { "OK" })]
+    public void 失敗或有選擇的提示_停止並顯示內容(string message, bool dismiss, string[] buttons)
+    {
+        var error = RunWithDialog(message, dismiss, buttons).Error!;
+        Assert.Equal(IssueCodes.UnexpectedWindow, error.Code);
+        Assert.Equal(message, error.Args[0]);
+        Assert.DoesNotContain(_machine.Log, l => l.StartsWith("dialog"));
+    }
+
+    [Theory]
+    [InlineData(true, "Setup", "App", TidyResult.Closed)]
+    [InlineData(false, "CFXService", "x", TidyResult.Minimized)]
+    [InlineData(false, "CFX 客户端工具", "x", TidyResult.Minimized)]
+    [InlineData(false, "Machine Studio", "Studio", TidyResult.None)]
+    public void 完成後收起視窗的規則(bool opened, string title, string process, TidyResult expected) => Assert.Equal(expected,
+        WindowTidy.Decide(new RecipeWindow { Process = process, Open = opened ? new RecipeOpen() : null }, title));
 
     internal static Recipe SampleRecipe() => Recipe.Load(Path.Combine(AppContext.BaseDirectory, "samples", "recipe.sample.json"));
 
