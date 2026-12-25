@@ -5,18 +5,27 @@ using System.Text.RegularExpressions;
 
 namespace CfxSetup.Core
 {
+    public enum ClickKind { Normal, Close, Chrome }
+
     /// <summary>使用者在機台程式上點的一下，已換算成可以重新找到的元素。</summary>
     public sealed class RecordedClick
     {
+        private static readonly string[] CloseNames = { "close", "buttonclose", "partbuttonclose", "btnclose", "關閉", "关闭" };
+
         public string Process { get; }
         public IntPtr Window { get; }
         public RecipeOpenStep Step { get; }
 
-        public RecordedClick(string process, IntPtr window, RecipeOpenStep step)
+        /// <summary>關閉、縮小、移動視窗不是開啟步驟，要分開看待。</summary>
+        public ClickKind Kind { get; }
+
+        public RecordedClick(string process, IntPtr window, RecipeOpenStep step, bool inTitleBar = false)
         {
             Process = process;
             Window = window;
             Step = step;
+            Kind = new[] { step.Name, step.AutomationId }.Any(n => CloseNames.Contains(StepPlanner.Normalize(n))) ? ClickKind.Close
+                : inTitleBar ? ClickKind.Chrome : ClickKind.Normal;
         }
     }
 
@@ -31,18 +40,23 @@ namespace CfxSetup.Core
         {
             var steps = new List<RecipeOpenStep>();
             foreach (var click in clicks
-                         .Where(c => string.Equals(c.Process, process, StringComparison.OrdinalIgnoreCase))
+                         .Where(c => c.Kind == ClickKind.Normal && string.Equals(c.Process, process, StringComparison.OrdinalIgnoreCase))
                          .TakeWhile(c => c.Window != target))
             {
                 var step = click.Step;
-                if (step.AutomationId.Length == 0 && step.Name.Trim().Length == 0)
-                    continue;   // 點在空白處，或沒有名稱的元素，無法重新找到
+                if (!step.CanFind)
+                    continue;   // 點在空白處，無法重新找到
+                bool named = step.AutomationId.Length > 0 || step.Name.Trim().Length > 0;
                 var clean = new RecipeOpenStep
                 {
                     Window = TitlePrefix(step.Window), Type = step.Type, AutomationId = step.AutomationId, Name = step.Name.Trim(),
+                    Parent = named ? "" : step.Parent, Position = named ? "" : step.Position,
                 };
-                if (steps.Count == 0 || !steps[steps.Count - 1].SameAs(clean))   // 連點兩下只算一次
-                    steps.Add(clean);
+                // 回到點過的地方，代表中間的步驟重做了一次（連點、關掉再開），只保留最後一次的路徑
+                int earlier = steps.FindIndex(s => s.SameAs(clean));
+                if (earlier >= 0)
+                    steps.RemoveRange(earlier, steps.Count - earlier);
+                steps.Add(clean);
             }
             return steps.Count == 0 ? null : new RecipeOpen { Steps = steps };
         }

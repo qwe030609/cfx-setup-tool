@@ -103,7 +103,7 @@ namespace CfxSetup.Automation
                 foreach (var element in window.FindAllDescendants(cf => cf.ByControlType(type)))
                 {
                     bool matches = step.AutomationId.Length > 0 ? element.Properties.AutomationId.ValueOrDefault == step.AutomationId
-                        : (element.Properties.Name.ValueOrDefault ?? "").Trim() == step.Name;
+                        : (element.Properties.Name.ValueOrDefault ?? "").Trim() == step.Name && (step.Name.Length > 0 || IsAtPosition(automation, element, step));
                     // 附屬視窗的元素也會出現在主視窗底下，同一個元素只算一次；以附屬視窗的標題為準
                     int same = matches && element.Properties.IsEnabled.ValueOrDefault ? found.FindIndex(f => f.Key.Equals(element)) : -2;
                     if (same == -1)
@@ -118,6 +118,11 @@ namespace CfxSetup.Automation
                 throw new CfxFileException(IssueCodes.OpenFailed, target + " (" + step.Name + ")");
             return found.Select(f => f.Key).FirstOrDefault();
         }
+
+        private static bool IsAtPosition(UIA3Automation automation, AutomationElement element, RecipeOpenStep step) =>
+            automation.TreeWalkerFactory.GetControlViewWalker().GetParent(element) is { } parent
+            && (step.Parent.Length == 0 || parent.Properties.AutomationId.ValueOrDefault == step.Parent)
+            && ClickRecorder.PositionOf(element, parent) == step.Position;
 
         private static void BringWindowToFront(UIA3Automation automation, AutomationElement element)
         {
@@ -529,11 +534,16 @@ namespace CfxSetup.Automation
                 Send(() => _window.Patterns.Window.Pattern.Close());
                 if (FlaUiConnector.WaitUntil(() => ProcessWindows.IsWindow(handle) && ProcessWindows.Get(_processId).ContainsKey(handle) ? null : "closed", 3000) == null)
                     throw new CfxFileException(IssueCodes.UiError, NameOf(_window));
-                // 中間視窗關閉後會不會影響連線無法得知，所以只縮小
+                // 附屬在主視窗底下的中間視窗可以關閉；獨立的視窗可能是另一個主畫面，只縮小
                 foreach (string title in window.Open!.IntermediateWindows())
                 {
                     foreach (var other in ProcessWindows.GetAll().Where(w => w.ProcessId == _processId && w.Title.StartsWith(title, StringComparison.Ordinal)))
-                        ProcessWindows.Minimize(other.Handle);
+                    {
+                        if (ProcessWindows.HasOwner(other.Handle))
+                            Send(() => _automation.FromHandle(other.Handle).Patterns.Window.Pattern.Close());
+                        else
+                            ProcessWindows.Minimize(other.Handle);
+                    }
                 }
                 return result;
             }

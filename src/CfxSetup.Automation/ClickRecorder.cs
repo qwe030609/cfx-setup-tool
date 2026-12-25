@@ -24,7 +24,7 @@ namespace CfxSetup.Automation
             ControlType.RadioButton, ControlType.Hyperlink, ControlType.SplitButton,
         };
 
-        public IDisposable Start(Action<RecordedClick> clicked) => new Session(clicked);
+        public IDisposable Start(Action<RecordedClick> clicked, Action<WindowInfo> opened) => new Session(clicked, opened);
 
         private sealed class Snapshot
         {
@@ -35,12 +35,17 @@ namespace CfxSetup.Automation
         private sealed class Session : IDisposable
         {
             private readonly Action<RecordedClick> _clicked;
+            private readonly Action<WindowInfo> _opened;
+            private HashSet<IntPtr> _known = new HashSet<IntPtr>();
+            private HashSet<IntPtr> _arriving = new HashSet<IntPtr>();
             private readonly Thread _thread;
             private volatile bool _stopped;
 
-            public Session(Action<RecordedClick> clicked)
+            public Session(Action<RecordedClick> clicked, Action<WindowInfo> opened)
             {
                 _clicked = clicked;
+                _opened = opened;
+                _known = new HashSet<IntPtr>(ProcessWindows.GetAll().Select(w => w.Handle));
                 _thread = new Thread(Run) { IsBackground = true, Name = "ClickRecorder" };
                 _thread.Start();
             }
@@ -59,6 +64,7 @@ namespace CfxSetup.Automation
                 bool wasDown = IsDown(out _);
                 var age = Stopwatch.StartNew();
                 CursorPoint last = default;
+                var windowAge = Stopwatch.StartNew();
                 while (!_stopped)
                 {
                     GetCursorPos(out var point);
@@ -83,8 +89,35 @@ namespace CfxSetup.Automation
                         latest = null;
                     }
                     wasDown = down;
+                    if (windowAge.ElapsedMilliseconds > 200)
+                    {
+                        WatchWindows(automation, self);
+                        windowAge.Restart();
+                    }
                     Thread.Sleep(15);
                 }
+            }
+
+            /// <summary>關掉再開的視窗可能使用相同的 handle，所以消失過就重新視為新視窗。</summary>
+            private void WatchWindows(UIA3Automation automation, int self)
+            {
+                var all = ProcessWindows.GetAll().Where(w => w.ProcessId != self).ToList();
+                foreach (var window in all.Where(w => _arriving.Contains(w.Handle)))
+                {
+                    try
+                    {
+                        using var process = Process.GetProcessById(window.ProcessId);
+                        string id = automation.FromHandle(window.Handle).Properties.AutomationId.ValueOrDefault ?? "";
+                        _opened(new WindowInfo(window.Handle, window.Title, id, process.ProcessName));
+                    }
+                    catch (Exception)
+                    {
+                        // 剛好關閉
+                    }
+                }
+                // 第二次看到才回報，這時標題等內容才完整
+                _arriving = new HashSet<IntPtr>(all.Select(w => w.Handle).Where(h => !_known.Contains(h)));
+                _known = new HashSet<IntPtr>(all.Select(w => w.Handle));
             }
 
             private static Snapshot? Capture(UIA3Automation automation, CursorPoint point, int self)
@@ -97,11 +130,13 @@ namespace CfxSetup.Automation
                     var walker = automation.TreeWalkerFactory.GetControlViewWalker();
                     AutomationElement? target = null;
                     AutomationElement? window = null;
+                    bool inTitleBar = false;
                     for (int depth = 0; element != null && depth < 40; depth++, element = walker.GetParent(element))
                     {
                         var type = element.Properties.ControlType.ValueOrDefault;
                         if (target == null && Clickable.Contains(type))
                             target = element;
+                        inTitleBar |= type == ControlType.TitleBar;
                         if (type == ControlType.Window)
                         {
                             window = element;
@@ -110,6 +145,14 @@ namespace CfxSetup.Automation
                     }
                     if (target == null)
                         return null;
+                    string id = StableId(target.Properties.AutomationId.ValueOrDefault ?? "");
+                    string name = target.Properties.Name.ValueOrDefault ?? "";
+                    string parentId = "", position = "";
+                    if (id.Length == 0 && name.Trim().Length == 0 && walker.GetParent(target) is { } parent)
+                    {
+                        parentId = StableId(parent.Properties.AutomationId.ValueOrDefault ?? "");
+                        position = PositionOf(target, parent);
+                    }
                     using var process = Process.GetProcessById(target.Properties.ProcessId.Value);
                     return new Snapshot
                     {
@@ -118,9 +161,8 @@ namespace CfxSetup.Automation
                         {
                             Window = window?.Properties.Name.ValueOrDefault ?? "",
                             Type = target.Properties.ControlType.Value.ToString(),
-                            AutomationId = StableId(target.Properties.AutomationId.ValueOrDefault ?? ""),
-                            Name = target.Properties.Name.ValueOrDefault ?? "",
-                        }),
+                            AutomationId = id, Name = name, Parent = parentId, Position = position,
+                        }, inTitleBar),
                     };
                 }
                 catch (Exception)
@@ -138,6 +180,15 @@ namespace CfxSetup.Automation
                 pressedSince = (state & 1) != 0;
                 return state < 0;
             }
+        }
+
+        /// <summary>在同一層同類元素中的位置，例如 1/5。</summary>
+        internal static string PositionOf(AutomationElement element, AutomationElement parent)
+        {
+            var type = element.Properties.ControlType.ValueOrDefault;
+            var siblings = parent.FindAllChildren().Where(c => c.Properties.ControlType.ValueOrDefault == type).ToList();
+            int index = siblings.FindIndex(c => c.Equals(element));
+            return index < 0 ? "" : FormattableString.Invariant($"{index + 1}/{siblings.Count}");
         }
 
         [StructLayout(LayoutKind.Sequential)]

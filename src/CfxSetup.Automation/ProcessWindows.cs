@@ -114,6 +114,11 @@ namespace CfxSetup.Automation
                 ShowWindow(window, MinimizeCommand);
         }
 
+        public static bool HasOwner(IntPtr window) => GetWindow(window, 4) != IntPtr.Zero;
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetWindow(IntPtr window, uint relation);
+
         [DllImport("user32.dll")]
         public static extern bool IsWindow(IntPtr window);
 

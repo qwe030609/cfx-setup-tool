@@ -327,7 +327,7 @@ public class BuilderTests : IDisposable
         Directory.CreateDirectory(_folder.File("recipes"));
         File.Copy(Path.Combine(AppContext.BaseDirectory, "samples", "recipe.sample.json"), _folder.File("recipes/mine.json"));
         await ScanAndSelect();
-        Assert.Equal(2, _builder.AllSteps.OfType<FixedStep>().Count());   // 沿用的設定要看得到
+        Assert.Equal(3, _builder.AllSteps.OfType<FixedStep>().Count());   // 沿用的設定要看得到
         await _builder.SaveAsync();
         Assert.Empty(_dialogs.Errors);
         var recipe = _store.Find("AUTO_INSERTION");
@@ -360,7 +360,7 @@ public class BuilderTests : IDisposable
         await ScanAndSelect();
         Assert.Equal(new[] { "由使用者自行開啟", "（圖示） → Tool → Visual", "（圖示） → Tool → Sample Form" }, _builder.OpenOptions.Select(o => o.ToString()));
         Assert.Contains("Sample Form", ((FixedStep)_builder.AllSteps[0]).Text);
-        Assert.Equal(_builder.Steps.Count + 1, _builder.AllSteps.Count);
+        Assert.Equal(_builder.Steps.Count + 2, _builder.AllSteps.Count);   // 開啟與關閉視窗各一行
         await _builder.SaveAsync();
         var open = _store.Find("AUTO_INSERTION").Window.Open!;
         Assert.Equal(("MainForm", "menuStrip1"), (open.WindowId, open.MenuId));

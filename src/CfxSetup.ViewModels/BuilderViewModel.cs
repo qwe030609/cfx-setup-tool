@@ -113,7 +113,7 @@ namespace CfxSetup.ViewModels
 
         /// <summary>只以圖示顯示的選單沒有名稱，以文字說明代替。</summary>
         public override string ToString() => Open == null ? _loc["build_open_manual"]
-            : Open.Steps != null ? string.Join(" → ", Open.Steps.Select(s => s.Name.Length > 0 ? s.Name : s.AutomationId))
+            : Open.Steps != null ? string.Join(" → ", Open.Steps.Select(s => BuilderViewModel.StepName(s, _loc)))
             : string.Join(" → ", Open.Path.Select(n => n.Trim().Length > 0 ? n.Trim() : _loc["build_open_icon"])
                 .Concat(Open.Via == null ? Array.Empty<string>() : new[] { Open.Via.Button.Trim() }));
 
@@ -143,7 +143,9 @@ namespace CfxSetup.ViewModels
         private OpenOption? _selectedOpen;
         private readonly IClickRecorder? _recorder;
         private readonly List<RecordedClick> _clicks = new List<RecordedClick>();
-        private HashSet<IntPtr> _windowsBefore = new HashSet<IntPtr>();
+        private readonly List<KeyValuePair<WindowInfo, int>> _opened = new List<KeyValuePair<WindowInfo, int>>();
+        private RecipeOpen? _recordedOpen;
+        private WindowInfo? _recordedWindow;
         private IDisposable? _recording;
         private bool _dismissDialogs;
         private bool _isAdvanced;
@@ -284,6 +286,12 @@ namespace CfxSetup.ViewModels
                     all.Add(new FixedStep(Loc.Format("build_step_open", SelectedOpen)));
                 all.AddRange(UsedUnlocks.Select(r => new FixedStep(Loc.Format("build_step_unlock", r.Label))));
                 all.AddRange(Steps);
+                if (_scannedWindow != null)
+                {
+                    var tidy = WindowTidy.Decide(new RecipeWindow { Process = _scannedWindow.ProcessName, Open = SelectedOpen?.Open }, _scannedWindow.Title + _scannedWindow.AutomationId);
+                    if (tidy != TidyResult.None)
+                        all.Add(new FixedStep(Loc[tidy == TidyResult.Closed ? "build_step_close" : "build_step_minimize"]));
+                }
                 return all;
             }
         }
@@ -322,31 +330,34 @@ namespace CfxSetup.ViewModels
         public string RecordText => Loc[IsRecording ? "build_record_stop" : "build_record"];
 
         /// <summary>錄製中顯示目前記下的步驟，讓使用者確認有沒有點到。</summary>
-        public string RecordStatus => !IsRecording ? "" : _clicks.Count == 0 ? Loc["build_record_hint"]
-            : Loc.Format("build_recorded", string.Join(" → ", _clicks.Select(c => c.Step.Name.Trim().Length > 0 ? c.Step.Name.Trim() : c.Step.AutomationId.Length > 0 ? c.Step.AutomationId : "?")));
+        public string RecordStatus => !IsRecording ? "" : _clicks.Count == 0 ? Loc["build_record_hint"] : Loc.Format("build_recorded", ClicksText);
 
-        /// <summary>開始錄製；再按一次停止，並自動選好新開啟的視窗、產生 recipe。</summary>
+        private string ClicksText => string.Join(" → ", _clicks.Where(c => c.Kind != ClickKind.Chrome).Select(c =>
+            c.Kind == ClickKind.Close ? Loc.Format("build_record_close", c.Step.Window.Trim()) : StepName(c.Step, Loc)));
+
+        internal static string StepName(RecipeOpenStep step, Localizer loc) => step.Name.Trim().Length > 0 ? step.Name.Trim()
+            : step.AutomationId.Length > 0 ? step.AutomationId : loc["build_open_icon"];
+
+        /// <summary>
+        /// 開始錄製；再按一次停止，並自動選好開啟的視窗、產生 recipe。
+        /// 使用者可以連關閉一起做完，這時工具會依錄到的步驟重新開啟，順便驗證步驟可用。
+        /// </summary>
         public async Task ToggleRecordingAsync()
         {
             if (!IsRecording)
             {
                 _clicks.Clear();
-                try
-                {
-                    _windowsBefore = new HashSet<IntPtr>((await Task.Run(() => _scanner.GetWindows())).Select(w => w.Handle));
-                }
-                catch (Exception ex)
-                {
-                    _dialogs.ShowError(ex.Message);
-                    return;
-                }
+                _opened.Clear();
+                _recordedOpen = null;
                 IsBusy = true;
-                IProgress<RecordedClick> progress = new Progress<RecordedClick>(c =>
+                IProgress<Action> progress = new Progress<Action>(a =>
                 {
-                    _clicks.Add(c);
+                    a();
                     Raise(nameof(RecordStatus));
                 });
-                _recording = _recorder!.Start(progress.Report);
+                _recording = _recorder!.Start(
+                    click => progress.Report(() => _clicks.Add(click)),
+                    window => progress.Report(() => _opened.Add(new KeyValuePair<WindowInfo, int>(window, _clicks.Count))));
                 RaiseRecording();
                 return;
             }
@@ -357,30 +368,92 @@ namespace CfxSetup.ViewModels
             IsBusy = false;
             RaiseRecording();
             await RefreshAsync();
-            var danger = _clicks.FirstOrDefault(c => c.Step.Name.Trim().Length > 0 && CandidateFinder.LooksDangerous(c.Step.Name));
-            if (danger != null && !_dialogs.Confirm(Loc.Format("build_record_danger", danger.Step.Name.Trim())))
+
+            var target = FindOpened();
+            var info = target?.Key;
+            RecipeOpen? open = null;
+            if (info != null)
+            {
+                // 選單讀得到同名項目時最可靠；機台程式反應慢，點擊可能漏記
+                IReadOnlyList<RecipeOpen> menus = Array.Empty<RecipeOpen>();
+                await RunAsync(async () => menus = await Task.Run(() => MenusOf(info.ProcessName)));
+                open = RelatedWindows.FindOpener(menus, info.AutomationId, info.Title)
+                    ?? OpenRecording.Build(_clicks.Take(target!.Value.Value), info.ProcessName, info.Handle);
+            }
+            if (info == null || (open == null && FindSame(info) == null))
+            {
+                _dialogs.ShowInfo(Loc.Format("build_record_none", _clicks.Count == 0 ? "-" : ClicksText,
+                    _opened.Count == 0 ? "-" : string.Join(", ", _opened.Select(o => o.Key.ToString()).Distinct())));
+                return;
+            }
+            var danger = open?.Steps?.FirstOrDefault(s => s.Name.Length > 0 && CandidateFinder.LooksDangerous(s.Name));
+            if (danger != null && !_dialogs.Confirm(Loc.Format("build_record_danger", danger.Name)))
             {
                 _clicks.Clear();
                 return;
             }
-            Window = FindOpened() ?? Window;
-            if (Window == null || OpenRecording.Build(_clicks, Window.ProcessName, Window.Handle) == null)
+
+            _recordedOpen = open;
+            _recordedWindow = info;
+            Window = FindSame(info);
+            if (Window == null)
             {
-                _dialogs.ShowInfo(Loc["build_record_none"]);
-                return;
+                await RunAsync(() => Task.Run(() => _connector.Connect(new RecipeWindow
+                {
+                    AutomationId = info.AutomationId, Title = info.AutomationId.Length > 0 ? null : info.Title, Process = info.ProcessName, Open = open,
+                }).Dispose()));
+                await RefreshAsync();
+                Window = FindSame(info);
             }
+            if (Window == null)
+                return;
             await ScanAsync();
+            if (SelectedOpen?.Open == null)
+                _dialogs.ShowInfo(Loc.Format("build_record_nosteps", _clicks.Count == 0 ? "-" : ClicksText));
         }
 
-        /// <summary>錄製期間新出現、而且沒有在裡面點過的視窗，就是最後開啟的設定畫面；無法確定時為 null。</summary>
-        private WindowInfo? FindOpened()
+        /// <summary>這個程式目前所有視窗中的選單項目。</summary>
+        private IReadOnlyList<RecipeOpen> MenusOf(string process)
         {
-            var opened = Windows.Where(w => !_windowsBefore.Contains(w.Handle)
-                && _clicks.Any(c => string.Equals(c.Process, w.ProcessName, StringComparison.OrdinalIgnoreCase))).ToList();
-            var untouched = opened.Where(w => _clicks.All(c => c.Window != w.Handle)).ToList();
-            if (untouched.Count != 1)
-                untouched = opened.Where(w => (w.Title + w.AutomationId).IndexOf("cfx", StringComparison.OrdinalIgnoreCase) >= 0).ToList();
-            return untouched.Count == 1 ? untouched[0] : null;
+            var first = Windows.FirstOrDefault(w => string.Equals(w.ProcessName, process, StringComparison.OrdinalIgnoreCase));
+            return first == null ? Array.Empty<RecipeOpen>()
+                : RelatedWindows.Menus(new[] { new RelatedWindow(first.AutomationId, _scanner.Scan(first)) }.Concat(_scanner.ScanRelated(first)));
+        }
+
+        private WindowInfo? FindSame(WindowInfo info) => Windows.FirstOrDefault(w => w.Handle == info.Handle && IsSame(w, info)) ?? Windows.FirstOrDefault(w => IsSame(w, info));
+
+        private static bool IsSame(WindowInfo a, WindowInfo b) => string.Equals(a.ProcessName, b.ProcessName, StringComparison.OrdinalIgnoreCase)
+            && (b.AutomationId.Length > 0 ? a.AutomationId == b.AutomationId : a.Title == b.Title);
+
+        /// <summary>找出錄製期間開啟的設定視窗，連同它出現時已經有幾次點擊。清單中的視窗現在可能已經關閉。</summary>
+        private KeyValuePair<WindowInfo, int>? FindOpened()
+        {
+            // 同一個視窗開過幾次時，以最後一次為準；沒有標題也沒有 ID 的多半是展開的選單
+            var opened = _opened.Where(o => (o.Key.Title.Trim().Length > 0 || o.Key.AutomationId.Length > 0)
+                    && _clicks.Any(c => string.Equals(c.Process, o.Key.ProcessName, StringComparison.OrdinalIgnoreCase)))
+                .GroupBy(o => o.Key.Handle).Select(g => g.Last()).ToList();
+            var known = CurrentRecipe()?.Window;
+            var untouched = opened.Where(o => _clicks.All(c => c.Kind != ClickKind.Normal || c.Window != o.Key.Handle)).ToList();
+            foreach (var choice in new[]
+                     {
+                         opened.Where(o => known != null && (known.AutomationId.Length > 0 ? o.Key.AutomationId == known.AutomationId : o.Key.Title == known.Title)).ToList(),
+                         opened.Where(o => (o.Key.Title + o.Key.AutomationId).IndexOf("cfx", StringComparison.OrdinalIgnoreCase) >= 0).ToList(),
+                         untouched,
+                     })
+            {
+                if (choice.Count == 1)
+                    return choice[0];
+            }
+            if (opened.Count > 0)
+                return null;   // 有好幾個可能，由使用者選擇
+            // 設定視窗可能在錄製前就開著，不會再出現一次：改從目前的視窗中找沒有點過、名稱相符的
+            var current = Windows.Where(w => (w.Title.Trim().Length > 0 || w.AutomationId.Length > 0)
+                && _clicks.Any(c => string.Equals(c.Process, w.ProcessName, StringComparison.OrdinalIgnoreCase))
+                && _clicks.All(c => c.Kind != ClickKind.Normal || c.Window != w.Handle)).ToList();
+            var match = current.Where(w => known != null && (known.AutomationId.Length > 0 ? w.AutomationId == known.AutomationId : w.Title == known.Title)).ToList();
+            if (match.Count != 1)
+                match = current;
+            return match.Count == 1 ? new KeyValuePair<WindowInfo, int>(match[0], _clicks.Count) : (KeyValuePair<WindowInfo, int>?)null;
         }
 
         private void RaiseRecording()
@@ -505,10 +578,11 @@ namespace CfxSetup.ViewModels
         {
             var options = new List<OpenOption> { new OpenOption(null, Loc) };
             options.AddRange(menus.Select(m => new OpenOption(m, Loc)));
-            var recorded = OpenRecording.Build(_clicks, window.ProcessName, window.Handle);
-            var wanted = recorded ?? (old?.Window.Open is { } open && old.Window.AutomationId == window.AutomationId
+            var detected = RelatedWindows.FindOpener(menus, window.AutomationId, window.Title);
+            var recorded = _recordedOpen != null && IsSame(window, _recordedWindow!) ? _recordedOpen : OpenRecording.Build(_clicks, window.ProcessName, window.Handle);
+            var wanted = (recorded == null ? null : detected ?? recorded) ?? (old?.Window.Open is { } open && old.Window.AutomationId == window.AutomationId
                     && (window.AutomationId.Length > 0 || old.Window.Title == window.Title) ? open
-                : _labels?.OpenerOf(window.Title) ?? RelatedWindows.FindOpener(menus, window.AutomationId, window.Title));
+                : _labels?.OpenerOf(window.Title) ?? detected);
             var selected = wanted == null ? options[0] : options.FirstOrDefault(o => o.SameAs(wanted));
             if (selected == null)
             {

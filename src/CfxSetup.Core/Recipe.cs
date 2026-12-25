@@ -56,8 +56,14 @@ namespace CfxSetup.Core
         public string AutomationId { get; set; } = "";
         public string Name { get; set; } = "";
 
-        public bool SameAs(RecipeOpenStep other) =>
-            Window == other.Window && Type == other.Type && AutomationId == other.AutomationId && Name == other.Name;
+        /// <summary>只有圖示、沒有名稱的元素，以「上層元素的 ID」與「同類元素中的第幾個，例如 1/5」尋找。</summary>
+        public string Parent { get; set; } = "";
+        public string Position { get; set; } = "";
+
+        [JsonIgnore] public bool CanFind => AutomationId.Length > 0 || Name.Trim().Length > 0 || Position.Length > 0;
+
+        public bool SameAs(RecipeOpenStep other) => Window == other.Window && Type == other.Type && AutomationId == other.AutomationId
+            && Name == other.Name && Parent == other.Parent && Position == other.Position;
     }
 
     /// <summary>
@@ -72,7 +78,7 @@ namespace CfxSetup.Core
         /// <summary>錄製的步驟；有值時取代其他欄位。執行時從最後一個目前看得到的步驟開始。</summary>
         public List<RecipeOpenStep>? Steps { get; set; }
 
-        /// <summary>開啟過程中多出來的中間視窗，完成後要縮小。</summary>
+        /// <summary>開啟過程中多出來的中間視窗，完成後要一併關閉。</summary>
         public IReadOnlyList<string> IntermediateWindows()
         {
             if (Steps == null)
@@ -185,7 +191,7 @@ namespace CfxSetup.Core
                 : recipe.AllIds().Any(string.IsNullOrWhiteSpace) ? "automationId"
                 : recipe.Fields.Any(f => f.Type == RecipeFieldType.CheckBox && f.Value != RecipeField.On && f.Value != RecipeField.Off) ? "checkBox value"
                 : recipe.Window.Open is { Path: { Count: 0 }, Steps: null } ? "open.path"
-                : recipe.Window.Open?.Steps is { } steps && (steps.Count == 0 || steps.Any(s => s.Name.Length == 0 && s.AutomationId.Length == 0)) ? "open.steps"
+                : recipe.Window.Open?.Steps is { } steps && (steps.Count == 0 || steps.Any(s => !s.CanFind)) ? "open.steps"
                 : recipe.Window.Open?.Via is { } via && (via.Window.Trim().Length == 0 || via.Button.Trim().Length == 0) ? "open.via"
                 : recipe.Fields.Any(f => f.Unlock != null && !Regex.IsMatch(f.Unlock.Password, @"\A[0-9]+\z")) ? "unlock.password"
                 : recipe.Restart?.ListenPort is < 1 or > 65535 ? "restart.listenPort"
