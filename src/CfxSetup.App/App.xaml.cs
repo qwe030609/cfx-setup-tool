@@ -20,6 +20,7 @@ namespace CfxSetup.App
 
         private AppSettings _settings = new AppSettings();
         private MainViewModel? _main;
+        private IntPtr _mainHandle;
 
         public App() => CrashReport.Register();   // 最先執行，才能攔到後續載入元件的錯誤
 
@@ -69,12 +70,13 @@ namespace CfxSetup.App
             var access = new AccessControl(Path.Combine(BaseFolder, "t1b_password.json"));
             _main = new MainViewModel(loc, generate, new SieLinesViewModel(store, dialogs, loc, Environment.UserName + "@" + Environment.MachineName, access),
                 new RunViewModel(recipes, connector, new WindowsProgramHost(), dialogs, loc,
-                    LocalNames, Folders.LogFolders),
+                    LocalNames, Folders.LogFolders, guided: new GuidedInput(() => _mainHandle)),
                 new TemplateViewModel(store, dialogs, loc, Environment.MachineName),
                 new BuilderViewModel(scanner, connector, recipes, dialogs, loc, labels, new ClickRecorder()),
                 new ScanViewModel(scanner, dialogs, loc), dialogs, access);
             MainWindow = new MainWindow { DataContext = _main };
             MainWindow.Show();
+            _mainHandle = new System.Windows.Interop.WindowInteropHelper(MainWindow).Handle;
         }
 
         /// <summary>這台電腦的名稱與所有 IPv4 位址。</summary>

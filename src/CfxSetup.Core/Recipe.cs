@@ -136,6 +136,38 @@ namespace CfxSetup.Core
             int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int port) && port >= 1 && port <= 65535 ? port : (int?)null;
     }
 
+    /// <summary>引導流程的一步，給讀不到畫面元素的機台使用。</summary>
+    public sealed class GuideStep
+    {
+        /// <summary>欄位或動作的名稱，與機台畫面上的文字相同。</summary>
+        [JsonProperty(Required = Required.Always)] public string Label { get; set; } = "";
+
+        /// <summary>各語言的操作說明，例如 "zh-TW"、"en"。</summary>
+        public Dictionary<string, string> Text { get; set; } = new Dictionary<string, string>();
+
+        /// <summary>要填的值，可包含變數；null 表示由使用者操作後按「完成」。</summary>
+        public string? Value { get; set; }
+
+        /// <summary>原本內容應有的格式（規則運算式）；不符時先提醒，避免點錯欄位。</summary>
+        public string? Expect { get; set; }
+
+        public string TextFor(string language) =>
+            Text.TryGetValue(language, out var text) || Text.TryGetValue("en", out text) ? text : "";
+
+        internal bool HasValidExpect()
+        {
+            try
+            {
+                _ = new Regex(Expect ?? "");
+                return true;
+            }
+            catch (ArgumentException)
+            {
+                return false;
+            }
+        }
+    }
+
     /// <summary>一種機台的設定流程：填寫欄位並讀回核對後，才依序執行 Actions。</summary>
     public sealed class Recipe
     {
@@ -151,6 +183,9 @@ namespace CfxSetup.Core
 
         /// <summary>按下按鈕後跳出只有「確定」的提示時，自動按掉。訊息看起來像失敗時仍會停止。</summary>
         public bool DismissDialogs { get; set; }
+
+        /// <summary>有值時改用引導流程，不使用 Fields 與 Actions。</summary>
+        public List<GuideStep>? Guide { get; set; }
 
         /// <summary>null 表示這種機台不提供重新啟動。</summary>
         public RecipeRestart? Restart { get; set; }
@@ -185,9 +220,10 @@ namespace CfxSetup.Core
                 recipe == null ? "empty"
                 : recipe.SchemaVersion != 1 ? "schemaVersion"
                 : !MachineTypes.IsValid(recipe.MachineType) ? "machineType"
-                : recipe.Fields.Count == 0 ? "fields"
+                : recipe.Guide != null && (recipe.Guide.Count == 0 || recipe.Guide.Any(g => g.Label.Trim().Length == 0 || !g.HasValidExpect())) ? "guide"
+                : recipe.Guide == null && recipe.Fields.Count == 0 ? "fields"
                 : recipe.Fields.Select(f => f.AutomationId).Distinct().Count() != recipe.Fields.Count ? "fields: duplicate automationId"
-                : recipe.Window.AutomationId.Length == 0 && recipe.Window.Title == null ? "window"
+                : recipe.Guide == null && recipe.Window.AutomationId.Length == 0 && recipe.Window.Title == null ? "window"
                 : recipe.AllIds().Any(string.IsNullOrWhiteSpace) ? "automationId"
                 : recipe.Fields.Any(f => f.Type == RecipeFieldType.CheckBox && f.Value != RecipeField.On && f.Value != RecipeField.Off) ? "checkBox value"
                 : recipe.Window.Open is { Path: { Count: 0 }, Steps: null } ? "open.path"
@@ -196,7 +232,7 @@ namespace CfxSetup.Core
                 : recipe.Fields.Any(f => f.Unlock != null && !Regex.IsMatch(f.Unlock.Password, @"\A[0-9]+\z")) ? "unlock.password"
                 : recipe.Restart?.ListenPort is < 1 or > 65535 ? "restart.listenPort"
                 : recipe.Before.Concat(recipe.Actions).Any(a => a.TimeoutMs < 0) ? "timeoutMs"
-                : recipe.Fields.SelectMany(f => Variables.Names(f.Value)).FirstOrDefault(v => !Variables.All.Contains(v)) is { } unknown ? "{" + unknown + "}"
+                : recipe.Fields.Select(f => f.Value).Concat((recipe.Guide ?? new List<GuideStep>()).Select(g => g.Value ?? "")).SelectMany(Variables.Names).FirstOrDefault(v => !Variables.All.Contains(v)) is { } unknown ? "{" + unknown + "}"
                 : null;
             if (problem != null)
                 throw new CfxFileException(IssueCodes.InvalidRecipe, fileName, problem);

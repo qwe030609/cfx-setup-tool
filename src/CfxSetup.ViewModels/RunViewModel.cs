@@ -55,6 +55,7 @@ namespace CfxSetup.ViewModels
         private readonly RecipeStore _recipes;
         private readonly IUiConnector _connector;
         private readonly IProgramHost _host;
+        private readonly IGuidedInput? _guided;
         private readonly IDialogs _dialogs;
         private readonly Func<IReadOnlyCollection<string>> _localNames;
         private readonly IReadOnlyList<string> _logFolders;
@@ -89,8 +90,9 @@ namespace CfxSetup.ViewModels
         /// <param name="logFolders">依序嘗試；前面的寫不進去（例如唯讀的共用資料夾）才用下一個。</param>
         /// <param name="localNames">這台電腦的名稱與 IP，用來確認檔案沒有拿錯。</param>
         public RunViewModel(RecipeStore recipes, IUiConnector connector, IProgramHost host, IDialogs dialogs, Localizer loc,
-            Func<IReadOnlyCollection<string>> localNames, IReadOnlyList<string> logFolders, Action<int>? delay = null)
+            Func<IReadOnlyCollection<string>> localNames, IReadOnlyList<string> logFolders, Action<int>? delay = null, IGuidedInput? guided = null)
         {
+            _guided = guided;
             _recipes = recipes;
             _connector = connector;
             _host = host;
@@ -325,7 +327,10 @@ namespace CfxSetup.ViewModels
 
         private IReadOnlyList<FieldDiff> ReadFields()
         {
-            using var ui = _connector.Connect(_recipe!.Window);
+            // 引導流程的機台讀不到畫面，原值要等使用者點到欄位時才知道
+            if (_recipe!.Guide != null)
+                return GuideFields(_ => "");
+            using var ui = _connector.Connect(_recipe.Window);
             return SetupRunner.Compare(ui, _recipe, _device!, _device!.Setup!);
         }
 
@@ -333,7 +338,51 @@ namespace CfxSetup.ViewModels
         {
             // 每次開始都要重新確認停機，避免隔一段時間後直接再按一次
             IsStopped = false;
+            if (_recipe!.Guide != null)
+                return RunGuideAsync();
             return ExecuteAsync(Fields, fieldsOnly: false, isRestore: false);
+        }
+
+        private IReadOnlyList<FieldDiff> GuideFields(Func<int, string> original) => _recipe!.Guide!
+            .Select((step, index) => new { step, index }).Where(g => g.step.Value != null)
+            .Select(g => new FieldDiff(g.step.Label, "guide:" + (g.index + 1), RecipeFieldType.Text, original(g.index),
+                Variables.Expand(g.step.Value!, _device!, _device!.Setup!))).ToList();
+
+        /// <summary>由使用者點選欄位，工具填寫並讀回。中途停止時，已填的內容是否儲存由使用者在機台上決定。</summary>
+        private async Task RunGuideAsync()
+        {
+            if (_guided == null)
+                return;
+            var steps = _recipe!.Guide!;
+            _isCompared = false;
+            ClearResult();
+            Log.Clear();
+            IsBusy = true;
+            var guide = new GuideViewModel(_guided, steps,
+                steps.Select(s => s.Value == null ? null : Variables.Expand(s.Value, _device!, _device!.Setup!)).ToList(), _recipe.Window.Process, Loc);
+            bool completed;
+            try
+            {
+                using (_dialogs.ShowGuide(guide))
+                    completed = await guide.RunAsync();
+            }
+            finally
+            {
+                IsBusy = false;
+            }
+            Fields = GuideFields(i => guide.Originals[i] ?? "");
+            _actual = steps.Select((step, index) => new { step, index }).Where(g => g.step.Value != null).Select(g => guide.Actuals[g.index]).ToList();
+            Issue? error = completed ? null : Issue.Error(IssueCodes.Cancelled);
+            TrySaveLog(completed ? "ok" : "failed", Fields, new List<RunEvent>(), error);
+            if (error != null)
+            {
+                ShowFailure(error);
+                ResultText += Environment.NewLine + Loc["run_guide_stopped"];
+                return;
+            }
+            _succeeded = true;
+            ResultText = "✓ " + Loc["run_guide_done"];
+            RaiseAll();
         }
 
         public Task RestoreAsync()

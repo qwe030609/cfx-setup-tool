@@ -38,6 +38,38 @@ namespace CfxSetup.App
             return OwnerName();
         }
 
+        /// <summary>剪貼簿中的文字；沒有文字或一直被佔用時為 null。</summary>
+        public static string? Get()
+        {
+            for (int attempt = 0; attempt < 20; attempt++)
+            {
+                if (OpenClipboard(IntPtr.Zero))
+                {
+                    try
+                    {
+                        IntPtr memory = GetClipboardData(UnicodeText);
+                        IntPtr source = memory == IntPtr.Zero ? IntPtr.Zero : GlobalLock(memory);
+                        if (source == IntPtr.Zero)
+                            return null;
+                        try
+                        {
+                            return Marshal.PtrToStringUni(source);
+                        }
+                        finally
+                        {
+                            GlobalUnlock(memory);
+                        }
+                    }
+                    finally
+                    {
+                        CloseClipboard();
+                    }
+                }
+                Thread.Sleep(50);
+            }
+            return null;
+        }
+
         private static void Write(string text)
         {
             var bytes = new UIntPtr((uint)((text.Length + 1) * 2));
@@ -77,6 +109,7 @@ namespace CfxSetup.App
         [DllImport("user32.dll", SetLastError = true)] private static extern bool CloseClipboard();
         [DllImport("user32.dll", SetLastError = true)] private static extern bool EmptyClipboard();
         [DllImport("user32.dll", SetLastError = true)] private static extern IntPtr SetClipboardData(uint format, IntPtr memory);
+        [DllImport("user32.dll", SetLastError = true)] private static extern IntPtr GetClipboardData(uint format);
         [DllImport("user32.dll")] private static extern IntPtr GetOpenClipboardWindow();
         [DllImport("user32.dll")] private static extern int GetWindowThreadProcessId(IntPtr window, out int processId);
         [DllImport("kernel32.dll", SetLastError = true)] private static extern IntPtr GlobalAlloc(uint flags, UIntPtr bytes);

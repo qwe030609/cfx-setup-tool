@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace CfxSetup.ViewModels
@@ -16,6 +17,8 @@ namespace CfxSetup.ViewModels
         /// <summary>輸入內容不會顯示在畫面上。取消時回傳 null。</summary>
         string? AskPassword(string message);
         void Copy(string text);
+        /// <summary>顯示引導視窗；Dispose 關閉。</summary>
+        IDisposable ShowGuide(GuideViewModel guide);
         bool Confirm(string message);
         void ShowError(string message);
         void ShowInfo(string message);

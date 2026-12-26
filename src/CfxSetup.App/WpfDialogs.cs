@@ -66,6 +66,13 @@ namespace CfxSetup.App
             }
         }
 
+        public IDisposable ShowGuide(GuideViewModel guide)
+        {
+            var window = new GuideWindow(guide);
+            window.Begin();
+            return window;
+        }
+
         public bool Confirm(string message) =>
             Show(message, MessageBoxButton.OKCancel, MessageBoxImage.Warning) == MessageBoxResult.OK;
 

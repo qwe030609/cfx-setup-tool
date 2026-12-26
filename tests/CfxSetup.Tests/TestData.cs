@@ -52,6 +52,14 @@ internal sealed class TempFolder : IDisposable
 internal sealed class FakeDialogs : IDialogs
 {
     public List<string> Files { get; } = new();
+    public GuideViewModel? Guide { get; private set; }
+    public Action<GuideViewModel>? OnGuide { get; set; }
+    public IDisposable ShowGuide(GuideViewModel guide)
+    {
+        Guide = guide;
+        OnGuide?.Invoke(guide);
+        return new MemoryStream();
+    }
     public string? SavePath { get; set; }
     public bool Answer { get; set; } = true;
     public List<string> Confirms { get; } = new();
